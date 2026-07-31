@@ -55,9 +55,9 @@ Current intermediate state:
 - **Transceiver half in service.** The six divider lanes are **populated but
   unconnected at both ends** — no input wire at the screw terminals, no comb pin
   wired to the P4. Nothing live is floating. Their GPIOs are still unassigned.
-- **F1 is NOT installed.** The board is tapped to IM pin 6 with no 2 A inline
-  fuse, backed only by the vehicle's own IM-circuit fuse — which is sized for the
-  instrument module, not for our conductor. See the deviation note in
+- **F1 is INSTALLED (2026-07-31).** The 2 A blade fuse in its inline holder is
+  fitted in the harness at the IM pin-6 tap, upstream of this board, as specified.
+  The earlier unfused-tap deviation is closed — see
   [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md).
 - **The 1 A rail joint test has not been run.** It is not yet meaningful: with
   only the transceiver drawing, the row-1 rail carries ~1 mA. It becomes required
@@ -162,6 +162,165 @@ Per lane: input (1,rr) → **Ra 10k** (8,rr)→(11,rr) → **node (11,rr)** → 
 (15,rr). From the node, (11,rr)→(11,gap) → **Rb 2k7** (11,gap)→(14,gap) →
 (18,gap) on the GND rail. The **3V3 clamp** hangs off the comb pin through a
 short jumper: (15,rr)→(16,rr), zener (16,rr)→(18,rr) to the GND rail.
+
+### Divider clamps — REJECTED by measurement (2026-07-31)
+
+> **The six Dz 3V3 clamps do not work in this circuit and are being removed.
+> This is a design error, not a bad batch of parts.** Everything below is
+> measured, not inferred.
+
+**What was measured.** A lane fed from a bench supply, comb pin read against GND.
+All six lanes behaved identically and Ra/Rb were confirmed at 10k/2k7:
+
+| Input | Design expectation | Measured as built | Effective ratio |
+|---|---|---|---|
+| 9.0 V | 1.913 V | **1.8 V** | 0.200 |
+| 12.0 V | 2.551 V | **2.16 V** | 0.180 |
+| 14.0 V | 2.976 V | **2.3 V** | 0.164 |
+
+The ratio **falls as the input rises**. A wrong resistor value cannot do that —
+a divider's ratio is constant by construction. Back-calculating the current that
+leaves the node without passing through Rb gives **53 µA at 1.8 V, 184 µA at
+2.16 V, 318 µA at 2.3 V**: about one decade of current per 0.6 V, which is the
+soft sub-knee conduction of a zener.
+
+**The part itself is in spec.** One Dz was lifted and measured alone: **2.6 V at
+~0.9 mA**. A 3V3 glass zener is specified as **3.1–3.5 V at 5 mA**, with dynamic
+resistance **< 85 Ω at 5 mA but < 600 Ω at 1 mA** — so it legitimately sits
+about a volt low when run at 1 mA instead of 5 mA. 2.6 V at 0.9 mA is correct
+behaviour for a good 3V3, not a counterfeit or a mismarked reel.
+
+**Why the circuit is wrong.** The 10k/2k7 divider delivers only ~1 mA into the
+node — five times less than a 3V3 zener needs to reach its rated voltage. Below
+that current the zener is not a clamp; it is a soft nonlinear shunt sitting at
+2.2–2.6 V, i.e. **inside the useful signal range**. And that range is narrow:
+these six lanes are logic inputs, and the ESP32-P4 datasheet gives
+**VIH = 0.75 × VDD, so 2.475 V minimum at 3.3 V**. A clamp whose knee opens
+below the logic threshold it is supposed to protect cannot work at any Ra/Rb.
+
+**Consequence as built:** the clamps hold every lane at ~2.3 V or below at *any*
+input voltage, so **there is no operating point at which these six discretes read
+a guaranteed logic HIGH.** They are not dangerous — 2.3 V is far below the 3.6 V
+pin maximum — they are simply non-functional.
+
+**Confirmed by removal, 2026-07-31.** One Dz was desoldered and the same lane
+re-measured. The divider now behaves exactly as designed:
+
+| Input | Design expectation | Measured, clamp removed | Ratio |
+|---|---|---|---|
+| 9.0 V | 1.913 V | **1.91 V** | 0.2122 |
+| 12.0 V | 2.551 V | **2.54 V** | 0.2117 |
+| 14.0 V | 2.976 V | **2.97 V** | 0.2121 |
+| 16.0 V | 3.402 V | **3.39 V** | 0.2119 |
+
+The ratio is now **flat at 0.2120 ± 0.0003** across a 9–16 V sweep — the spread
+is smaller than one DMM count at these readings, so it is constant within
+measurement resolution. That is the signature of a plain resistive divider and it
+closes the diagnosis: **the resistors were never the fault, the clamps were.**
+Measured 0.2120 against the nominal 2.7/12.7 = 0.2126 is −0.3 %, i.e. the parts
+are on value. Every measured point sits within 12 mV of its design expectation.
+
+**What the confirmed ratio means for option A.** Using 0.2120 rather than the
+nominal figure: VIH = 2.475 V is reached at **11.67 V of input**, the margin at
+12.0 V is **65 mV**, the margin at 14.4 V is 547 mV below the pin maximum, and
+3.6 V is not reached until **17.0 V**. Below ~11.7 V of battery every one of the
+six lines reads LOW regardless of what the vehicle is asserting. Cranking is
+therefore a guaranteed dropout, which is acceptable — but a weak battery at idle
+is the same failure, and that is not.
+
+**The 16 V point sharpens the ratio-window argument.** Taking 16.0 V as the
+highest input the lane must survive without exceeding the 3.6 V pin maximum, the
+ratio must be **≤ 3.6/16.0 = 0.225**. Taking 11.0 V as the lowest input at which
+a valid HIGH is still required, the ratio must be **≥ 2.475/11.0 = 0.225**. Those
+two bounds meet at a single point. **There is no bare-divider ratio that
+satisfies both**, which is the engineering case for option B and not a matter of
+taste. Option A is viable only because it deliberately abandons the low end.
+
+`MEASURE:` the resistors' tolerance class is not recorded anywhere in this
+project, so the other five lanes must not be assumed to match this one. After all
+six clamps are off, measure each lane at **12.0 V** and require **≥ 2.48 V**;
+a lane below that has its Ra/Rb at the wrong end of tolerance and needs its own
+decision.
+
+`MEASURE:` the actual HIGH voltage present on each of the six discrete wires at
+the IM connector on the bike. The divider is sized from battery voltage, but
+these lines are driven through vehicle switches and lamp circuits that may sit
+below the rail. With only 65 mV of headroom at 12.0 V, a 0.5 V drop upstream is
+enough to lose HIGH entirely — and nothing in this project has measured it.
+
+**Take that measurement with the ignition ON and the engine NOT running — that
+is the case that decides between A and B.** The 547 mV of headroom at 14.4 V is a
+comfortable-looking number about the wrong operating point. Neutral and oil
+pressure have to read correctly with the engine stopped, and hazards have to work
+with the engine stopped, so a resting battery at 12.4–12.6 V *is* a normal
+operating condition for these six lines, not an edge case. At 12.5 V the node
+sits at 2.65 V, i.e. **about 175 mV above VIH before any upstream drop is
+subtracted**. That, and not the charging case, is option A's real margin.
+
+**Option B is not "option A plus a diode" — it is a different divider.** Adding a
+Schottky while leaving Ra/Rb at 10k/2k7 buys transient protection and nothing
+else; the 65 mV margin is untouched, because a clamp on top does not change the
+ratio underneath. The value of B appears only when Rb is re-valued *because* the
+clamp has removed the upper constraint: with Rb 4.7k the ratio becomes 0.3197,
+the node sits at 2.88 V even at a 9 V cranking dip, and everything above ~11 V
+simply rests against the clamp at ~3.45 V. Clamp current at 16 V is ~0.5 mA per
+lane, ~3 mA for six — nothing for the 3V3 rail to absorb.
+
+**And B has a physical cost that the schematic hides: there is no 3V3 anywhere on
+this board.** The comb is RX·GP20 / TX / GND plus the six divider outputs, and
+the GND rail runs down the right edge; the rejected clamps went to *ground*, not
+to a supply. Building B therefore means running a new 3V3 conductor from the P4
+header onto the signal board — an extra wire in the inter-board loom and a new
+place where 3V3 can meet 12 V during a mis-assembly. That is a real argument
+against B, and it should be weighed against B's electrical superiority rather
+than waved away.
+
+Both options are drawn side by side, with these figures on the drawing, in
+[`discrete_divider_options.py` / `.svg`](discrete_divider_options.svg).
+
+#### Two options, both recorded; A is the current direction
+
+**Option A — remove the six Dz and fit nothing in their place.**
+*(current direction as of 2026-07-31)*
+
+- One operation, no new parts, no change to the board or the comb.
+- Lane output returns to the design figures: 2.551 V @ 12 V, 3.061 V @ 14.4 V,
+  1.913 V @ 9 V — all under the 3.6 V pin maximum.
+- Overvoltage protection then rests on the 10 kΩ series Ra plus the P4's own
+  input protection. At a 60 V harness transient that is (60 − 3.6)/10k ≈ 5.6 mA
+  into the internal clamp: survivable for a millisecond-scale event, not for a
+  sustained one.
+- **Known weakness.** With the fixed 10k/2k7 ratio of 0.2126, VIH = 2.475 V is
+  only reached at **11.64 V of input**, and at 12.0 V the margin is **76 mV**. A
+  tired battery, or a lamp line sitting a few tenths below battery, puts the lane
+  into the undefined region between VIL and VIH.
+
+**Option B — remove the six Dz, bring 3V3 to this board, clamp with Schottky.**
+
+- 3V3 **is** available on the P4's 40-pin header J8: the silkscreen legend in
+  [`../../firmware/docs/PINS.md`](../../firmware/docs/PINS.md) shows `3V3` twice
+  in the top row, at the 12th and 20th positions of that row. `MEASURE:` confirm
+  the physical pin with a meter before wiring — the header's numbering
+  convention is not recorded anywhere in this project and must not be guessed.
+  So this is one extra wire in the comb, not a board redesign.
+- A Schottky from each lane node to 3V3 conducts only above roughly VDD + 0.3 V
+  and leaks nanoamps below that, so it does not load the divider at all — which
+  is exactly what the zener failed to do.
+- **It also fixes the ratio problem, which is the real argument for it.** With
+  the top end handled by a clamp, Ra/Rb can be chosen for the low end alone. With
+  a bare divider they cannot: reaching ≥ 2.475 V at an 11 V input needs a ratio
+  ≥ 0.225, while staying under 3.6 V at a 15.5 V input needs ≤ 0.232 — **a
+  window narrower than the tolerance of the resistors themselves.**
+- **Caveat to settle before adopting.** With 3V3 unpowered and 12 V live on the
+  discretes, each Schottky forward-feeds the 3V3 rail through its 10 kΩ Ra:
+  roughly 1.2 mA per lane, ~7 mA for six. Both rails come up together off the
+  same ignition-switched feed, so this is a power-up transient rather than a
+  steady state — but it is a back-powering path and must be confirmed harmless
+  on the actual board.
+
+**Deliberately not decided here:** whether 10k/2k7 stays at all. Option A leaves
+76 mV of VIH margin at 12 V. That is a separate question from the clamps, and it
+is the owner's call.
 
 ## Component placement
 
@@ -269,8 +428,9 @@ header silkscreen order.
 ## Parts count
 
 10k ×10 (R6, R4, Rg, R1 + 6× Ra) · 2k7 ×6 (Rb) · 4.7k ×1 (R2) · 1k ×1 (R3) ·
-100Ω ×1 (R5) · 7.5V zener ×1 (D1) · 3V3 zener ×6 (clamps, optional but
-recommended) · 2N2907A ×1 · IRLZ44N ×1 · 3-pin screw terminal ×3 · 2-pin ×1.
+100Ω ×1 (R5) · 7.5V zener ×1 (D1) · ~~3V3 zener ×6 (clamps)~~ — **REJECTED by
+measurement 2026-07-31, the six fitted parts are being removed; see "Divider
+clamps" above** · 2N2907A ×1 · IRLZ44N ×1 · 3-pin screw terminal ×3 · 2-pin ×1.
 
 ## Solder order
 
@@ -298,19 +458,36 @@ connected to the bike or the P4.
    BUS (4,9)**, black on GND. Not zero, not open.
 4. **D1 orientation:** swap the probes on the same two points — black on BUS,
    red on GND — and the reading must drop well below 14.7 kΩ (D1 forward). If it
-   reads ≈14.7 kΩ in **both** directions, D1 is missing or open; if it reads low
-   in **both**, D1 is shorted; if the low reading appears with red on BUS, D1 is
-   **in backwards**.
+   reads low in **both** directions, D1 is shorted; if the low reading appears
+   with red on BUS, D1 is **in backwards**.
+
+   > **≈14.7 kΩ in BOTH directions does not by itself mean D1 is missing.**
+   > Many DMMs deliberately hold their resistance-range test voltage below ~0.5 V
+   > so that semiconductor junctions in the circuit under test stay off — on such
+   > a meter D1 never conducts and the swap shows no change whether the part is
+   > fitted or not. Step 3's 14.7 kΩ is R1 + R2 and is identical either way, so it
+   > cannot break the tie.
+   >
+   > **Resolve it in diode mode**, which sources ~2–3 V: red on GND / black on BUS
+   > must read **~0.6–0.7 V** (D1 forward); red on BUS / black on GND must read
+   > **OL** (a 7.5 V zener does not break down at 3 V). R1 + R2 do not interfere —
+   > driving diode-test current through 14.7 kΩ would need ~14 V, which the meter
+   > cannot supply, so through the resistors alone it reads OL. Only if diode mode
+   > is *also* dead in both directions is D1 missing, open, or unsoldered.
+   >
+   > Note what past evidence can and cannot settle: clean on-bike traffic proves
+   > D1 is **not reversed** (a reversed D1 forward-conducts and jams the bus), but
+   > says nothing about whether it is **present** — reception works identically
+   > without it, just with the GPIO unprotected.
 5. **Comb pins:** RX (15,6) ↔ GND = **4.7 kΩ** (R2). TX (15,8) ↔ GND = **11 kΩ**
    (R3 + Rg). GND (15,11) ↔ GND rail = **0 Ω**.
 6. **Each divider lane** (all six, one at a time):
    - input pin (1,rr) ↔ GND = **12.7 kΩ** (Ra + Rb)
    - comb pin (15,rr) ↔ GND = **2.7 kΩ**, red probe on the comb pin
    - input pin ↔ comb pin = **10 kΩ**
-   - clamp check: swap probes on the comb-pin↔GND measurement. Correct → the
-     reading drops below 2.7 kΩ (clamp forward). ≈2.7 kΩ both ways → clamp not
-     fitted or open. Low both ways → shorted. Low with the **red** probe on the
-     comb pin → clamp is **in backwards**.
+   - clamp check: **obsolete.** The six 3V3 clamps are rejected and are being
+     removed — see "Divider clamps — REJECTED by measurement" above. On a board
+     with the clamps off, the three readings above are the whole lane check.
 7. **No bridges between lanes:** every divider comb pin ↔ every other divider
    comb pin = open. Every comb pin ↔ +12V rail = open.
 8. **Transit terminal:** (18,2) ↔ +12V rail = 0 Ω; (18,4) ↔ GND rail = 0 Ω;
@@ -349,8 +526,21 @@ never the bike**.
    *quiescent* draw. That figure is not quiescent — it is the signature of the
    stuck-on-Q1 failure mode.
 
-2. **Divider outputs.** Feed each discrete input from the same supply and measure
-   its comb pin. 10k/2k7, so:
+2. **Divider outputs.**
+
+   **Setup.** A lane needs nothing but its own input pin and GND — input (1,rr) →
+   Ra → node (11,rr) → comb (15,rr), and from the node Rb to the GND rail. It
+   shares only ground with the +12V rail, Q1, Q2 and the bus. **So this test is
+   done on an otherwise unpowered board:** supply + on the lane's input pin,
+   supply − on board GND. Fewer variables.
+
+   **Supply current limit.** A lane is 10k + 2k7 = 12.7 kΩ end to end and draws
+   0.71 mA at 9 V, 0.94 mA at 12 V, 1.10 mA at 14 V. Set the limit to **20 mA**
+   for one lane, **50 mA** if feeding all six at once. Enough for normal
+   behaviour, far too little to damage anything on a mistake. **If the supply
+   goes into CC, that lane has a short** — stop and go back to the ring-out.
+
+   Expected, with the clamps removed (see "Divider clamps" above):
 
    | Input | Comb pin | Note |
    |---|---|---|
@@ -358,16 +548,33 @@ never the bike**.
    | 14.4 V | **3.061 V** | charging — the worst case |
    | 9 V | **1.913 V** | cranking brown-out; reads low, not a fault |
 
-   **P4 GPIO absolute maximum is ~3.6 V**, so 3.061 V at charging voltage leaves
-   ~0.5 V headroom. **Verify at 14.4 V before the comb ever touches the header.**
+   ESP32-P4 DC limits, from the datasheet: **absolute maximum on any pin
+   −0.3 … 3.6 V**, **VIH = 0.75 × VDD → 2.475 V minimum at 3.3 V**, VIL =
+   0.25 × VDD → 0.825 V maximum. So 3.061 V at charging voltage leaves ~0.5 V of
+   headroom at the top, and 2.551 V at 12 V leaves only **76 mV** at the bottom —
+   the lane stops reading a guaranteed HIGH below **11.64 V** of input.
+   **Verify at 14.4 V before the comb ever touches the header.**
 
-   Inverse diagnostic: an output **below ~1 V** means that lane's clamp is
-   **reversed** — it is forward-conducting and pinning the node at ~0.7 V.
+   **On a board with the clamps still fitted, this test reads low and
+   nonlinear** — 1.8 / 2.16 / 2.3 V at 9 / 12 / 14 V, ratio falling with input.
+   That is the rejected-clamp signature, not a divider fault. See "Divider
+   clamps — REJECTED by measurement" above.
 3. **TX idle:** with the TX comb pin floating or low, the bus node must sit
    recessive — Rg holds Q1 off, so Q2 is off. Confirm no current is being sourced
    into the bus node.
 
-4. **Rail joint test (1 A). Can be done NOW — no power board needed, no 12 V.**
+4. **Rail joint test (1 A) — DONE 2026-07-31, PASSED at 2 mV.**
+
+   > **Result: 2 mV across (1,3) → (18,2) at 1 A = 2 mΩ for the whole path**
+   > (conductor + both jumpers + both screw joints), against a >20 mV reject
+   > threshold. Passes with a 10× margin; nothing needs re-flowing. A low reading
+   > here is trustworthy even if the 4-wire sensing was imperfect, because sensing
+   > through the current-carrying leads *adds* lead drop and inflates the number.
+   > The only way to fake a low reading is for the source not to have actually
+   > been at 1 A. **Step 5 below still applies: re-check after the first heat
+   > cycle.**
+
+   Method, for the repeat and for any rebuild:
 
    Terminals (1,3) and (18,2) are the same net, reaching the rail through the
    jumpers at `j1850_signal_board.py:81` and `:129`. So put a bench PSU in

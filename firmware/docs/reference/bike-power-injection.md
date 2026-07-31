@@ -1,16 +1,20 @@
 # Bike power injection — protected 12V → 5V chain
 
-> ## ⚠ CURRENT DEVIATION — F1 is NOT installed
+> ## ✅ RESOLVED 2026-07-31 — F1 is fitted
 >
-> F1 (2 A blade, inline holder) is **specified** inline in the harness at the IM
-> pin-6 tap, upstream of the signal board. **It is not fitted.** The
-> `j1850_signal_board` (v4) is presently drawing from pin 6 **unfused**, backed
-> only by the vehicle's own IM-circuit fuse — which is sized to protect the
-> instrument module, not our conductor.
+> F1 (2 A blade, inline holder) is installed inline in the harness at the IM
+> pin-6 tap, upstream of the signal board, as specified. The earlier deviation —
+> `j1850_signal_board` (v4) drawing from pin 6 **unfused**, backed only by the
+> vehicle's own IM-circuit fuse — no longer applies.
 >
-> **Blocking. Fit F1 before the next on-bike session, and unconditionally before
-> the power board is connected** — the power board raises the current on that same
-> conductor from ~1 mA to ~0.5 A continuous / ~1.0 A peak.
+> This matters because the power board raises the current on that same conductor
+> from ~1 mA to ~0.5 A continuous / ~1.0 A peak.
+>
+> **Gate closed 2026-07-31: the 1 A rail joint test PASSED at 2 mV = 2 mΩ** for
+> the whole (1,3) → (18,2) path (conductor + both jumpers + both screw joints),
+> against a >20 mV reject threshold — a 10× margin, nothing needs re-flowing.
+> **Re-check once after the first heat cycle.** See
+> [`power-board-findings-and-as-built.md`](power-board-findings-and-as-built.md) §6.
 
 How to power the Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C from a **mini560 buck
 (12V→5V)** off a 2009 Harley V-Rod, safely, with a USB-C data cable still
@@ -70,8 +74,8 @@ margin on these.
 | **F1** *(HARNESS part — not on either board)* | Automotive **blade fuse 2 A** + inline holder | 2 A, 32 V | ATM/mini | ~1 A peak on 12V → 2 A = 2× margin. Protects the **feed wiring** against a short (bike battery sources huge fault current), not just the load. **Inline in the harness at the tap, upstream of the signal board** — it fuses both branches (see `:138`). Blade fuses are slightly slow → tolerate the mini560 inrush. Bump to 3 A only if inrush nuisance-blows. |
 | **D2** | **Schottky, series reverse-polarity** — SB560 (60 V/5 A) or SS54 (40 V/5 A) | ≥40 V, ≥3 A | DO-201AD / SMC | Blocks a swapped +12V/GND at the mini560 input. ≥3 A ≫ 1 A load; 60 V (SB560) adds load-dump headroom on this part. ~0.4 V drop / ~0.4 W @ 1 A on the 12V side = negligible. **Alt (low-loss): a P-channel MOSFET** (see below). |
 | **TVS1** | **TVS, unidirectional — P6KE16A** (across the mini560 12V input) | 16 V standoff, ~26 V clamp @ I_PP, **600 W** | axial (DO-15) | Clamps load-dump / regulator spikes **below the mini560's ~28 V max**. Leaded/axial so it mounts in the potted flying module (the SMD SMBJ was replaced by this through-hole part). 16 V standoff stays off through the ~15 V charging spike; ~26 V clamp keeps a safe margin under 28 V. Higher-energy axial alternative: **1.5KE16A** (1500 W) — note that either way the ~26 V clamp sits only ~2 V under the mini560 ~28 V abs-max, so it's a deliberate margin call, not the drawn part. |
-| **mini560** | MP1584-class **12V→5V buck module**, output trimmed | Vin 4.5–28 V, Iout ~3 A | module | Set the output so the board sees ~5.0 V **after D4** (below). |
-| **D4** | **XL74610 ideal-diode module (LM74610-based)** — primary/drawn; **SS34 Schottky** fallback | module (~1.5–36 V, 30 A) / SS34 40 V, 3 A | module / SMA (DO-214AC) | Gives the mini560 the reverse block the header lacks (blocks `VCC_5V` → mini560). **XL74610 (drawn):** LM74610 gate-driven MOSFET rectifier, ~tens-of-mV drop → set the mini560 to exactly **5.0 V**, no compensation math. **SS34 (fallback):** cheaper/simpler but ~0.35 V drop @ 1–2 A → set the mini560 to **5.35 V** to compensate (see setpoint). |
+| **mini560** | MP1584-class **12V→5V buck module**, **fixed output — no trimpot** | Vin 4.5–28 V, Iout ~3 A | module | The module on hand has no trimpot and **no voltage marking**, so its version (5 / 9 / 12 V) is unknowable by sight. There is nothing to set: measure it and **accept or reject** — see setpoint section. |
+| **D4** | **XL74610 ideal-diode module (LM74610-based)** — **mandatory** (the SS34 fallback is no longer viable) | module (~1.5–36 V, 30 A) | module | Gives the mini560 the reverse block the header lacks (blocks `VCC_5V` → mini560). LM74610 gate-driven MOSFET rectifier, ~tens-of-mV drop. **Two terminals only — no ground pad on either side** (LM74610 is groundless by design; its zero quiescent current follows from exactly that). **No IN/OUT lettering:** orientation reads from the silkscreen diode bar — the bar (cathode) faces the end with the **mounting hole**, so mounting-hole end = **OUT** → `VCC_5V`, the other end = **IN** ← mini560 VOUT. Each terminal is a wide pad with **three plated holes**; all three carry current. |
 
 ### Reverse-polarity: Schottky vs P-FET (D2)
 - **Series Schottky (recommended for a first build):** one part, foolproof, no
@@ -81,30 +85,42 @@ margin on these.
   drop, no heat, but more parts and easier to wire wrong. The low-loss upgrade.
 
 ### Output reverse-block: ideal-diode (primary) vs Schottky fallback (D4)
-- **XL74610 ideal-diode module (ordered — the primary/drawn part):** an
+- **XL74610 ideal-diode module (ordered — and now the only option):** an
   LM74610-based gate-driven MOSFET rectifier (~1.5–36 V, 30 A). ~tens-of-mV
-  drop, so the mini560 stays at exactly **5.0 V** — **no setpoint-compensation
-  math, nothing to trim to hit 5.0 V at the board.** The safest choice; any
-  equivalent prebuilt "ideal diode" board works.
-- **SS34 Schottky (simpler-parts fallback):** one cheap part, no module — but
-  the ~0.35 V drop means you must set the mini560 to **5.35 V** to compensate,
-  and verify the result at the board *under load* (the drop grows with current).
+  drop, so whatever the buck puts out is what the board sees — no compensation
+  math. Any equivalent prebuilt "ideal diode" board works.
+- **SS34 Schottky (former fallback — dead):** its ~0.35 V drop had to be
+  compensated by setting the mini560 to 5.35 V. **The module on hand is
+  fixed-output and cannot be set**, so the compensation is impossible and the
+  Schottky path is off the table. Keeping it would mean the board sees ~4.65 V.
+- **D4 has no ground.** Do not run a jumper from the module to the GND bus and do
+  not reserve a hole for one: the LM74610's charge pump runs off the forward drop
+  across the MOSFET and drives the gate relative to the transistor's **source**.
+  It is a two-terminal element in the positive line.
 
-### mini560 output setpoint
-- **XL74610 ideal-diode module (primary — the drawn part):** set the mini560 to
-  exactly **5.0 V** — the module's ~tens-of-mV drop is negligible, so that is
-  what the board sees. No math.
-- **SS34 Schottky (fallback):** set the mini560 to **5.35 V**, then **verify the voltage AT
-  THE BOARD (after D4) UNDER REAL LOAD and re-trim if needed** — the Schottky
-  drop grows with current (~0.35 V @ 1.5 A, a bit more near 2 A), so the setpoint
-  must be dialed so it lands at ~5.0 V with the board actually running. Expect
-  ~5.05 V light / ~5.0 V @ 1.5 A / ~4.9 V @ 2 A — all inside 4.75–5.25 V.
-- **Set and verify with a DMM BEFORE connecting the board** (an over-voltage on
-  first connect can kill it).
+### mini560 output: acceptance, not a setpoint
+The module on hand has **no trimpot and no voltage marking**. A 5 V, a 9 V and a
+12 V version look identical, and the output cannot be adjusted. So the step that
+used to be "trim to 5.0 V" is now a **pass/fail acceptance test**, and it is the
+only thing standing between a wrong-version module and a dead P4.
+
+- Bench the module **on its own, before it goes on the board**: 12.0 V in
+  (current-limited ~0.3 A), **EN left unconnected** — the output appearing is
+  itself the confirmation that EN is pulled up internally.
+- Measure the output at **no load, ~1 A (5 Ω) and briefly ~2 A (2.5 Ω)**.
+- **Accept only if all three readings sit inside 4.75–5.25 V.** ~9 V or ~12 V =
+  wrong version, scrap it. Sagging below 4.75 V at 2 A = cannot carry the peak,
+  scrap it. Bench the spare the same way.
+- Re-measure once more **on the board, before D4**, and again after D4 under
+  load. **Do all of this BEFORE the P4 is connected** — an over-voltage on first
+  connect kills it.
+- Record the **measured** value in the ride/bench log. Do not write an expected
+  figure: the version is not knowable from the part.
 
 ### Buy as a kit vs single
-- Schottkys (SB560/SS34) are pennies — buy a small **Schottky assortment** so
-  you have the exact values and spares. The **P6KE16A** TVS is axial/leaded (buy
+- Schottkys are pennies — buy a small **Schottky assortment** so you have the
+  exact values and spares. (SB560 is D2. **SS34 is not a D4 substitute** — see the
+  dead-fallback note above; an assortment is still worth having for other uses.) The **P6KE16A** TVS is axial/leaded (buy
   a couple; a leaded TVS assortment covers it). Blade fuses + holder come as an
   automotive kit. The mini560 is a single ~€1 module, and the **XL74610
   ideal-diode module** (D4) is one prebuilt board.
@@ -122,18 +138,20 @@ the very end.
 
 1. **Build the chain minus the board.** Bench PSU → 12.0 V, current-limit ~1.5 A,
    into **D2** (the board's first element).
-2. **Trim the mini560.** Measure the mini560 output (before D4) with a DMM;
-   adjust the trimpot to **5.0 V** (the XL74610 ideal-diode path — its drop is
-   negligible). *(SS34 fallback: 5.35 V instead.)*
-3. **Check after D4** (open-circuit at the header wire): ≈ setpoint (~0 V drop at
-   ~0 A). It drops under load — that's expected.
-4. **Load test — verify ~5.0 V AT THE BOARD, UNDER LOAD.** Add a realistic load
-   (a 5 Ω / 5 W resistor ≈ 1 A, or a USB load tester) at the header end. Measure
-   **after D4, under load**: the XL74610 ideal-diode should already read
-   **~5.0 V** (negligible drop). *(SS34 fallback: the Schottky drop grows with
-   current, so confirm the 5.35 V setpoint actually lands at ~5.0 V at the board
-   at ~1–1.5 A and re-trim if it's off; ramp briefly to ~2 A and re-check.)*
-   Check D2 / D4 / mini560 for excess heat.
+2. **Accept or reject the mini560.** Measure its output (before D4) with a DMM.
+   There is no trimpot: the reading must land inside **4.75–5.25 V**, unloaded
+   and under load. Outside that window the module is scrap and the bench stops
+   here — do not proceed hoping it settles under load.
+3. **Check after D4** (open-circuit at the header wire): ≈ **the value step 2
+   measured** (~0 V drop at ~0 A). There is no setpoint — step 2 recorded what
+   this module happens to output. It drops under load — that's expected.
+4. **Load test — verify the voltage AT THE BOARD, UNDER LOAD.** Add a realistic
+   load (a 5 Ω / 5 W resistor ≈ 1 A, or a USB load tester) at the header end.
+   Measure **after D4, under load**: the XL74610's drop is negligible, so this
+   should read essentially what step 2 read. It must stay inside
+   **4.75–5.25 V**; ramp briefly to ~2 A and re-check. Check D2 / D4 / mini560
+   for excess heat — a noticeably hot TVS1 means it is partly conducting
+   (orientation or wrong part), not a warm-running normality.
 5. **Reverse-polarity test — this is a D2 test.** Swap the PSU leads **at the
    board's 12V input terminal, immediately ahead of D2** (not at F1 — F1 is
    upstream in the harness and is not part of this board). Output must stay
@@ -148,10 +166,12 @@ the very end.
    mini560 input node must clamp (TVS1) and stay < 28 V; the 5 V output holds.
    Skip if unsure; TVS1 is a static safety net regardless.
 7. **Common-ground check.** DMM continuity: bike-GND / mini560 GND-in / GND-out /
-   board GND (and later the J1850 pin-5 ground) are all one continuous node — a
+   board GND (and later the J1850 pin-5 ground) are all one continuous node —
+   **D4 is not part of it and must show open to ground on both terminals** — a
    single reference, no loops.
-8. **Only after 1–7 pass:** connect the board (setpoint already verified) →
-   confirm it boots on bench 12 V. Then move to the bike.
+8. **Only after 1–7 pass:** connect the board (the mini560 was already **accepted**
+   in step 2 — nothing was set) → confirm it boots on bench 12 V. Then move to the
+   bike.
 
 ## Wiring notes
 

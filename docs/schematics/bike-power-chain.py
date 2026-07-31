@@ -59,7 +59,7 @@ with schemdraw.Drawing(file="bike-power-chain.svg", show=False) as d:
               elm.IcPin(name="VOUT", side="right", slot="2/2"),
               elm.IcPin(name="GO", side="right", slot="1/2")],
         size=(2.6, 2.6),
-        label="mini560\n12V->5V buck\n(MP1584)\nset 5.0V").anchor("VIN"))
+        label="mini560\n12V->5V buck\n(MP1584)\nFIXED 5V, no trim").anchor("VIN"))
     d.add(elm.Line().down().at(mini.GI).toy(GNDY))
     gB = d.add(elm.Dot())
 
@@ -104,9 +104,11 @@ with schemdraw.Drawing(file="bike-power-chain.svg", show=False) as d:
         "Everything rated with >=2x margin.\n"
         "TVS1 P6KE16A (axial): 16V standoff (stays off below the 15V charging spike), ~26V clamp "
         "(safely under the mini560's ~28V max).\n"
-        "D4 gives the mini560 the reverse block the header lacks. Drawn: XL74610 ideal-diode "
-        "module (LM74610, ~0V drop -> set mini560 to 5.0V, no math). Fallback: SS34 Schottky -> "
-        "set 5.35V, verify ~5.0V at the board UNDER LOAD.\n"
+        "D4 gives the mini560 the reverse block the header lacks: XL74610 ideal-diode module "
+        "(LM74610, ~0V drop), two terminals, NO ground pad - nothing on it ties to GND.\n"
+        "The mini560 on hand is FIXED-output (no trimpot, no voltage marking): it can only be "
+        "accepted or rejected, never set. Measure 4.75-5.25V after D4 at no load, ~1A and briefly "
+        "~2A BEFORE connecting the board. That also kills the SS34 fallback, which needed 5.35V.\n"
         "USB-C 5V and mini560 5V OR at VCC_5V: D4 blocks back-feed into the buck, the "
         "on-board AO3401 blocks back-feed into the laptop.",
         fontsize=8.5, halign="left"))
