@@ -59,10 +59,10 @@ Current intermediate state:
   fitted in the harness at the IM pin-6 tap, upstream of this board, as specified.
   The earlier unfused-tap deviation is closed — see
   [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md).
-- **The 1 A rail joint test has not been run.** It is not yet meaningful: with
-  only the transceiver drawing, the row-1 rail carries ~1 mA. It becomes required
-  **before the power board is connected**, because that is when the same rail
-  first carries ~0.5 A continuous / ~1.0 A peak.
+- **The 1 A rail joint test PASSED (2026-07-31)** at **2 mV = 2 mΩ** across the
+  whole (1,3) → (18,2) path — conductor, both jumpers and both screw joints —
+  against a >20 mV reject threshold, a 10x margin. Nothing needs re-flowing.
+  **Re-check once after the first heat cycle.**
 
 ## 12V feed — DECIDED (split point S2)
 
