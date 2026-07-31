@@ -54,7 +54,9 @@ Current intermediate state:
 
 - **Transceiver half in service.** The six divider lanes are **populated but
   unconnected at both ends** — no input wire at the screw terminals, no comb pin
-  wired to the P4. Nothing live is floating. Their GPIOs are still unassigned.
+  wired to the P4. Nothing live is floating. **Five of the six now have GPIOs**
+  assigned in `firmware/sdkconfig.onbike-discretes` (not yet wiggle-confirmed);
+  G6 "ignition" is deliberately unassigned. See the P4 comb table below.
 - **F1 is INSTALLED (2026-07-31).** The 2 A blade fuse in its inline holder is
   fitted in the harness at the IM pin-6 tap, upstream of this board, as specified.
   The earlier unfused-tap deviation is closed — see
@@ -322,6 +324,48 @@ Both options are drawn side by side, with these figures on the drawing, in
 76 mV of VIH margin at 12 V. That is a separate question from the clamps, and it
 is the owner's call.
 
+### `MEASURE:` OPEN — are the ground-switched lanes actually driven?
+
+**This may matter more than the A/B divider choice, because neither option
+addresses it.**
+
+Neutral is measured **active-LOW** (2026-07-24), and oil is very likely
+ground-switched too. On a ground-switched lamp circuit the **pull-up is the lamp
+inside the STOCK cluster** — the cluster this project removes.
+
+If, with the stock cluster unplugged, such a wire **floats** in its inactive
+state instead of sitting near 12 V, then the 10k/2k7 divider drags the node to
+ground and **"neutral engaged" becomes indistinguishable from "cluster
+absent"** — the lane reads the same in both cases and the signal is worthless.
+
+Neither option A nor option B fixes this: both are dividers *down* from a driven
+source, and a floating source has nothing to divide. The fix, if needed, is a
+**pull-up to 12 V**, which is a different change from either. **Not implemented
+in software or in the schematic — this is the question, not the answer.**
+
+**Bench test (at the IM connector, stock cluster UNPLUGGED, ignition ON, engine
+NOT running):**
+
+1. For each of the six wires, measure to ground in **both** states (e.g. neutral
+   engaged and a gear selected; beam high and low). Record both.
+2. Then hang a **10 kΩ resistor from the wire to ground** and measure again in
+   the same two states.
+
+| Result | Meaning |
+|---|---|
+| Voltage barely moves with the 10 kΩ fitted | The wire is **genuinely driven** — the divider is fine as designed. |
+| Voltage **collapses** with the 10 kΩ fitted | **High impedance / floating.** That lane needs a pull-up to 12 V, and neither divider option covers it. |
+
+    MEASURE: turn L  ___ V / ___ V ; with 10k: ___ V / ___ V
+    MEASURE: turn R  ___ V / ___ V ; with 10k: ___ V / ___ V
+    MEASURE: beam    ___ V / ___ V ; with 10k: ___ V / ___ V
+    MEASURE: neutral ___ V / ___ V ; with 10k: ___ V / ___ V
+    MEASURE: oil     ___ V / ___ V ; with 10k: ___ V / ___ V
+    MEASURE: ignition ___ V / ___ V ; with 10k: ___ V / ___ V
+
+Until this is measured, a lane reading "on" with the stock cluster out cannot be
+distinguished from a lane reading nothing at all.
+
 ## Component placement
 
 | Part | Value | Pin A | Pin B | Net A → Net B |
@@ -383,17 +427,41 @@ three adjacent columns of row 8, Q2 down three adjacent rows of col 4.
 > GPIO 22 = reserved fuel-sender ADC, GPIO 24 = J1850 TX. **That collision is a
 > coincidence.** Do not read row 24 as GPIO 24.
 
-| Hole | Pin | GPIO |
-|---|---|---|
-| (15,6) | RX | **GPIO 20** (`CONFIG_VROD_J1850_RX_GPIO`) |
-| (15,8) | TX | **GPIO 24** (`CONFIG_VROD_J1850_TX_GPIO`) |
-| (15,11) | GND | — (on the row-11 rail) |
-| (15,12) | turn L | **unassigned** |
-| (15,14) | turn R | **unassigned** |
-| (15,16) | high beam | **unassigned** |
-| (15,20) | neutral | **unassigned** |
-| (15,22) | oil | **unassigned** |
-| (15,24) | ignition | **unassigned** |
+| Hole | Pin | GPIO | IM pin | J8 position | Wiggle-confirmed (date / initials) |
+|---|---|---|---|---|---|
+| (15,6) | RX | **GPIO 20** (`CONFIG_VROD_J1850_RX_GPIO`) | — | — | on-bike 2026-07-24 |
+| (15,8) | TX | **GPIO 24** (`CONFIG_VROD_J1850_TX_GPIO`) | — | — | on-bike 2026-07-24 |
+| (15,11) | GND | — (on the row-11 rail) | — | — | — |
+| (15,12) | turn L | **GPIO 47** | IM 3 (Violet) | row A, col 2 | |
+| (15,14) | turn R | **GPIO 52** | IM 4 (Brown) | row A, col 3 | |
+| (15,16) | high beam | **GPIO 48** | IM 2 (White) | row A, col 4 | |
+| (15,20) | neutral | **GPIO 30** | IM 10 (Tan) | row B, col 1 | |
+| (15,22) | oil | **GPIO 46** | IM 9 (GN/Y) | row B, col 2 | |
+| (15,24) | ignition | **unassigned** | IM 6 (Grey) | — | — (see below) |
+
+**Five lanes are assigned; the sixth is not.** The five sit in J8 columns 1-4,
+the tightest cluster of free holes (shortest comb loom), with two GND holes in
+the same block. They are bound in `firmware/sdkconfig.onbike-discretes` — the
+Kconfig defaults stay `-1`.
+
+**Assigned is not confirmed.** Each lane still needs a
+`CONFIG_VROD_PIN_WIGGLE_GPIO` signature in the last column before its reading is
+trusted; the test now verifies the **built loom**, not the choice of number.
+Record the result **here and in `../../firmware/docs/PINS.md`** — both tables, so
+the bench result does not live in a chat log. A compile-time `_Static_assert` in
+`discrete_inputs.c` re-checks every lane against the PINS.md claimed-pin tables
+on each build.
+
+**Why (15,24) "ignition" has no GPIO.** IM pin 6 is the board's own power feed
+under split point S2, so the lane can only ever read "on" while the board runs —
+no information. The standing proposal is to repurpose it for the **fuel-level
+sender (IM pin 11, Y/W)**, which has no path on this board at all. That *forces*
+the pin rather than freeing it: fuel is analog and P4 ADC1 sits on **GPIO 16-23
+only**, so (15,24) would have to land on **GPIO 22**, not on the columns 1-4
+block. The earlier "31" candidate is dropped. Blocked on
+`MEASURE:` the fuel sender's resistance curve, empty to full — no divider values
+are proposed, because there is no ohm range to size them against. Direction:
+`../phases/phase3-cluster.md`.
 
 The six divider GPIOs are **not yet chosen**. Pick from the free header pool in
 `../../firmware/docs/PINS.md`, confirm each physically with the bench

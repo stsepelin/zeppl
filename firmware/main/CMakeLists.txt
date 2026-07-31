@@ -76,6 +76,7 @@ idf_component_register(
         display/sound
         engine/vehicle
         engine/j1850
+        engine/discrete
         engine/profile
         display/gps
         display
@@ -163,6 +164,13 @@ endif()
 # deferred to Phase 3. See docs/reference/j1850-toggling-isr-candidate.md.
 if(CONFIG_VROD_J1850_TOGGLE_ISR)
     target_sources(${COMPONENT_LIB} PRIVATE engine/j1850/j1850_edge.c)
+endif()
+
+# Six 12V discrete lanes (Phase 3): diagnostic reader for the signal board's
+# divider outputs. Independent of the J1850 blocks — it works with the ride log
+# on (SD) or off (serial only). Pin binding + polarity live only in Kconfig.
+if(CONFIG_VROD_DISCRETE_INPUTS)
+    target_sources(${COMPONENT_LIB} PRIVATE engine/discrete/discrete_inputs.c)
 endif()
 
 # Vehicle-data producer (Stage 3): pure decode table + the driver glue

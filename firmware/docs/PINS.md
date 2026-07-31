@@ -68,15 +68,82 @@ Details in the roadmap's Phase 3 fuel-sender caveat.)
 
 ## Free on the header (Phase 3 discrete inputs, etc.)
 
-2, 3, 4, 5, 25, 28, 29, 30, 31, 32, 34, 36, 46, 47, 48, 49, 50,
-51, 52 (21 is GPS RX again when the NEO-6M module is fitted) — plenty for the six 12V discrete
-dividers (turn L/R, high beam, neutral, oil, ignition) plus the VSS
-pulse input.
+2, 3, 4, 5, 25, 28, 29, 31, 32, 34, 36, 49, 50, 51
+(21 is GPS RX again when the NEO-6M module is fitted).
 
-**GPIO 24 was removed from this pool** — it is J1850 TX (claimed above). The six
-divider GPIOs are still **unassigned**: pick them from this pool, confirm each
-physically with the wiggle test below, then record them here and in
-`../../docs/schematics/j1850_signal_board.md`.
+**Removed from this pool:** GPIO 24 (J1850 TX, claimed above), and **30, 46, 47,
+48, 52** — now bound to five discrete lanes in
+`firmware/sdkconfig.onbike-discretes` (table below). GPIO 31 returns to the pool:
+it was a candidate for the ignition lane, which is no longer being assigned a
+digital pin (see below).
+
+Still unallocated and worth keeping free: the **VSS pulse input** (IM pin 8) has
+no pin and no path on the v4 board — see the unrouted-pins note below.
+
+### Six discrete lanes — pin confirmation table
+
+**Five lanes are ASSIGNED** in `firmware/sdkconfig.onbike-discretes`; the sixth
+is not. J8 columns 1–4 are the tightest cluster of free holes on the header, so
+the comb loom is short, and two GND holes (row A col 1, row B col 4) sit inside
+the same block for the comb's GND pin.
+
+**Assigned is not confirmed.** Each lane still needs a
+`CONFIG_VROD_PIN_WIGGLE_GPIO` signature in the last column before its reading is
+trusted — the test now verifies the **built loom**, not the choice of number.
+The Kconfig defaults stay `-1` (not fitted); the on-bike profile is what binds
+them. A compile-time `_Static_assert` in `discrete_inputs.c` re-checks every lane
+against the claimed-pin tables above on each build, so a mistyped pin fails the
+build instead of failing on the bike.
+
+| Lane | Comb hole | IM pin | GPIO | J8 position | Wiggle-confirmed (date / initials) |
+|---|---|---|---|---|---|
+| turn L | (15,12) | 3 (Violet) | **47** | row A, col 2 | |
+| turn R | (15,14) | 4 (Brown) | **52** | row A, col 3 | |
+| high beam | (15,16) | 2 (White) | **48** | row A, col 4 | |
+| neutral | (15,20) | 10 (Tan) | **30** | row B, col 1 | |
+| oil | (15,22) | 9 (GN/Y) | **46** | row B, col 2 | |
+| ignition | (15,24) | 6 (Grey) | **unassigned** | — | — (see below) |
+
+
+**Why G6 (ignition) has no GPIO.** IM pin 6 is the board's own power feed under
+split point S2, so the lane can only ever read "on" while the board is running —
+it carries no information. The standing proposal is to repurpose the lane for the
+**fuel-level sender (IM pin 11, Y/W)**, which has no path on the v4 board at all.
+That **forces** the pin rather than freeing it: fuel is analog, and P4 ADC1
+channels sit on **GPIO 16–23 only** (which is why 22 is reserved above) — so if
+G6 becomes fuel, comb hole (15,24) must land on **GPIO 22** (J8 row B col 15),
+not on anything from the columns 1–4 block. The earlier "31" candidate is
+dropped. Blocked on a measurement nobody has taken:
+
+    MEASURE: fuel sender resistance curve, empty -> full (ohms)
+
+No divider values are proposed for it — there is no ohm range to size them
+against. Direction and open question: `../../docs/phases/phase3-cluster.md`.
+
+Kconfig: `CONFIG_VROD_DISCRETE_<LANE>_GPIO` under "Discrete inputs (12V lanes)".
+Polarity is a separate per-lane option and is **not** part of this table — see
+`CONFIG_VROD_DISCRETE_<LANE>_ACTIVE_LOW`.
+
+### IM pins with no path on the v4 signal board
+
+Three of the twelve IM connector pins have **no conductor on the v4 board** and
+therefore no GPIO, whatever this table says:
+
+| IM pin | Signal | Status |
+|---|---|---|
+| 8 | VSS (vehicle speed) | No path. See the contradiction below. |
+| 11 | Fuel level (Y/W) | No path. Would need GPIO 22 (ADC) — see the G6 note above. |
+| 12 | Accessories (O/W) | No path. A 12V accessory **power feed**, not a signal. |
+
+`../../docs/reference/J1850-BUS.md` promises a P4 connection for pins 8 and 11,
+which the board does not have. Pin 12 is unused there too.
+
+> **⚠ Unresolved contradiction — do not silently pick a side.** `J1850-BUS.md`
+> lists pin 8 as "→ GPIO input (pulse counter)", but speed is already decoded
+> from the J1850 bus (`speed_raw`, divisor 188, locked Ride 2). If bus speed is
+> sufficient, VSS needs no wire and the promise is stale; if VSS is wanted for
+> redundancy or resolution, the board needs a conductor it does not have.
+> **One of the two is wrong.** Flagged, not resolved.
 
 ## Physically confirming a pin
 

@@ -77,34 +77,50 @@ path is already clean. Software alternative under evaluation:
   → power board → D2 → TVS1 → mini560 → D4 → P4 header 5V. The power board
   sources nothing back. The signal board sits upstream of D2 and is therefore
   **fused but not reverse-protected** — accepted trade-off.
-
-### OPEN: pin 6 does double duty
-
-IM pin 6 (Grey, switched +12V) is both the **board's power feed** and, per
-[`../schematics/discrete_divider.py`](../schematics/discrete_divider.py) and
-[`../reference/HARDWARE.md`](../reference/HARDWARE.md), the sixth **divider
-input** (lane G6, "ignition"). Those cannot both be useful: the board is
-unpowered whenever pin 6 is low, so **G6 can only ever read "on"** — a tautology,
-not a signal. Note that
-[`../schematics/im_connector_face.py`](../schematics/im_connector_face.py) already
-rings pin 6 as *power* and shows only **five** green divider pins; it is the one
-file that is already S2-correct.
-
-Options, none chosen — this waits for the harness work:
-
-| # | Option | Notes |
-|---|---|---|
-| **O1** | Repurpose lane G6 | The lane hardware is already soldered. Candidates: pin 12 O/W "Accessories" (currently ringed unused). Pin 8 VSS is a pulse train on a 3-pin sub-connector, so divider conditioning may not suit it. Requires rewiring the G6 screw position. |
-| **O2** | Keep G6, document as intentional | Zero physical work. Value is a built-in self-test channel: a known-good always-on input that proves the divider + GPIO path end to end. |
-| **O3** | Leave the lane unterminated, reserve it | Zero risk, zero benefit until decided. |
-
-Deciding needs two things only the bike owner can establish: whether the G6 tap
-and the power feed are physically the same wire, and whether a self-test channel
-is wanted. Until then the six-input lists in `discrete_divider.py` and
-`HARDWARE.md` are left as-is deliberately — trimming them to five would be
-choosing O1 or O3.
 - **Final install** — connect the P4 directly to the bike harness (bypass the
   proxy); keep the proxy box as a toolbox backup for reversion.
+
+### OPEN: pin 6 does double duty — direction settled, target measured
+
+IM pin 6 (Grey, switched +12V) is both the **board's power feed** (split point
+S2) and, per `../schematics/discrete_divider.py` and `../reference/HARDWARE.md`,
+the sixth **divider input** (lane G6, "ignition"). Those cannot both be useful:
+the board is unpowered whenever pin 6 is low, so **G6 can only ever read "on"** —
+a tautology, not a signal. `../schematics/im_connector_face.py` already rings
+pin 6 as *power* and shows only five green divider pins; it is the one file that
+was S2-correct from the start.
+
+**Direction: O1 — repurpose the lane.** G6 is left with **no GPIO** in
+`firmware/sdkconfig.onbike-discretes`; the other five lanes are bound. That much
+is decided. What G6 becomes is not.
+
+**Target: the fuel-level sender (IM pin 11, Y/W)** — the one signal with a real
+consumer and no path on the v4 board at all.
+
+**Why pin 12 "Accessories" lost.** It is a **12V accessory power feed, not a
+signal**. Routing a power feed into a logic divider would repeat the exact
+mistake that made G6 useless in the first place: a lane whose state is a function
+of the board being powered, not of anything the rider does. Rejected on the same
+grounds it was proposed on.
+
+**What repurposing costs — it forces the pin, it does not free it.** Fuel is
+analog, and `../../firmware/docs/PINS.md` records that P4 **ADC1 channels sit on
+GPIO 16-23 only** (which is why 22 is reserved). So if G6 becomes fuel, comb hole
+(15,24) must land on **GPIO 22** (J8 row B col 15) — *not* on the columns 1-4
+block the other five lanes use. The earlier "31" candidate is dropped.
+
+**Blocked on a measurement nobody has taken:**
+
+    MEASURE: fuel sender resistance curve, empty -> full (ohms)
+
+**No divider values are proposed for it, and none should be** — there is no ohm
+range to size them against. The 2009 VRSC sender is ultrasonic with an ohmic
+output emulating a resistive sender (see the PINS.md note), so even the shape of
+the curve is not assumable.
+
+This stays a **direction with an open measurement, not a closed decision.** The
+six-input lists in `discrete_divider.py` and `HARDWARE.md` are deliberately left
+at six — trimming them would assert an outcome this section has not reached.
 
 ## Open questions / prerequisites
 

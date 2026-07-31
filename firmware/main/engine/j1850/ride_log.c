@@ -334,6 +334,31 @@ void ride_log_frame(const j1850_frame_t *f)
     portEXIT_CRITICAL(&s_mux);
 }
 
+void ride_log_discrete(const char *lane, int gpio, int raw, bool logical)
+{
+    if (s_state != RIDE_LOG_RECORDING)
+        return;
+
+    char line[RL_LINE_MAX];
+    int  n = ride_log_format_discrete(lane, gpio, raw, logical, esp_timer_get_time() / 1000, line,
+                                      sizeof(line));
+    if (n <= 0)
+        return;
+    size_t len  = ((size_t)n < sizeof(line) - 1) ? (size_t)n : sizeof(line) - 1;
+    line[len++] = '\n';
+
+    if (xStreamBufferSpacesAvailable(s_stream) < len) {
+        portENTER_CRITICAL(&s_mux);
+        s_stats.dropped++;
+        portEXIT_CRITICAL(&s_mux);
+        return;
+    }
+    xStreamBufferSend(s_stream, line, len, 0);
+    portENTER_CRITICAL(&s_mux);
+    s_stats.discretes++;
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void ride_log_get_stats(ride_log_stats_t *out)
 {
     portENTER_CRITICAL(&s_mux);

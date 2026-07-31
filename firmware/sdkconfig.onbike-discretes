@@ -1,0 +1,83 @@
+# Overlay for the FIRST on-bike run of the six 12V discrete lanes.
+# Read the six dividers and the bus, log both to microSD, no laptop.
+# Build in a SEPARATE build dir so the day-to-day sdkconfig stays untouched:
+#
+#   idf.py -B build-onbike-discretes \
+#          -DSDKCONFIG=build-onbike-discretes/sdkconfig \
+#          -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.onbike-discretes" \
+#          -p /dev/cu.usbmodem5B5F0299541 build flash
+#
+# Afterwards: power off, pull the microSD, run tools/j1850_report.py on
+# /sdcard/ride_NNN.log. Frame lines and "disc:" lines share one timestamp base.
+#
+# ------------------------------------------------------------------------
+# Five lanes are ASSIGNED here (this profile is what binds them; the Kconfig
+# defaults stay -1). They are NOT YET PHYSICALLY CONFIRMED: wiggle-test each
+# hole and sign the confirmation column in firmware/docs/PINS.md before the
+# lane's reading is trusted. The test now verifies the built loom, not the
+# choice of number.
+#
+# All five verified against the J8 silkscreen legend and the claimed-pin tables
+# in PINS.md; a compile-time _Static_assert in discrete_inputs.c re-checks them
+# on every build, so a mistyped pin fails here rather than on the bike.
+# ------------------------------------------------------------------------
+
+# The reason for the trip.
+CONFIG_VROD_DISCRETE_INPUTS=y
+
+# Lane pins. J8 columns 1-4 - the tightest cluster of free holes on the header,
+# so the comb loom is short. Comb hole / IM pin / J8 position per lane:
+#   turn L    (15,12)  IM 3  Violet   J8 row A col 2
+#   turn R    (15,14)  IM 4  Brown    J8 row A col 3
+#   high beam (15,16)  IM 2  White    J8 row A col 4
+#   neutral   (15,20)  IM 10 Tan      J8 row B col 1
+#   oil       (15,22)  IM 9  GN/Y     J8 row B col 2
+CONFIG_VROD_DISCRETE_TURN_L_GPIO=47
+CONFIG_VROD_DISCRETE_TURN_R_GPIO=52
+CONFIG_VROD_DISCRETE_BEAM_GPIO=48
+CONFIG_VROD_DISCRETE_NEUTRAL_GPIO=30
+CONFIG_VROD_DISCRETE_OIL_GPIO=46
+
+# G6 "ignition", comb (15,24), IM pin 6 (Grey): NOT ASSIGNED, deliberately.
+# IM pin 6 is the board's own power feed under split point S2, so the lane can
+# only ever read "on" while the board is running - it carries no information.
+# The standing proposal is to repurpose the lane for the fuel-level sender
+# (IM pin 11, Y/W), which has no path on the v4 board at all. That FORCES the
+# pin rather than freeing it: fuel is analog and PINS.md records that P4 ADC1
+# channels sit on GPIO 16-23 ONLY, which is why 22 is reserved - so if G6
+# becomes fuel, comb hole (15,24) must land on GPIO 22 (J8 row B col 15), not
+# on anything from the columns 1-4 block. Blocked on a measurement nobody has
+# taken: MEASURE: the sender's resistance curve from empty to full. No divider
+# values are proposed here - there is no ohm range to size them against.
+CONFIG_VROD_DISCRETE_IGNITION_GPIO=-1
+#
+# Polarity: neutral defaults to active-LOW (measured 2026-07-24); the other
+# five default to active-HIGH. Turn L/R are measured; beam/oil/ignition are
+# UNVERIFIED. Leave them as-is for this run — the point of the trip is to read
+# raw and logical side by side and find out, not to assert a polarity.
+
+# Bus context for the discrete events. The sniffer supplies the RX decode and
+# is a hard dependency of the ride log; VROD_J1850 makes that decode the
+# vehicle_data producer so the gauge shows real values during the ride instead
+# of sitting empty. Both are read-only on the bus.
+CONFIG_VROD_J1850_SNIFFER=y
+CONFIG_VROD_J1850=y
+
+# Laptop-free capture: frames AND discrete transitions to /sdcard/ride_NNN.log.
+CONFIG_VROD_RIDE_LOG=y
+
+# Boot-time console dump OFF: it would print every stored log before the ride
+# starts, delaying boot and filling the console for no benefit on a trip where
+# nothing is watching the serial line.
+CONFIG_VROD_RIDE_LOG_DUMP=n
+
+# Bench tool off — it drives a pin as an OUTPUT, which is the opposite of what
+# this build is for and would fight a divider if pointed at a lane.
+CONFIG_VROD_PIN_WIGGLE_GPIO=-1
+
+# NOTHING IS EMITTED ON THIS TRIP. Not transmitting is the cheaper risk: the
+# discrete lanes are a pure read, and a TX fault on a live bus with the stock
+# cluster attached is a much worse failure than a missing capture. TX off also
+# disables the self-test, the bike replay and the DTC service, which all
+# depend on it.
+CONFIG_VROD_J1850_TX=n

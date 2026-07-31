@@ -43,6 +43,7 @@ static lv_obj_t        *s_clr_lbl;
 static ride_log_state_t s_shown_rl_state  = -1;
 static uint32_t         s_shown_rl_frames = UINT32_MAX;
 static uint32_t         s_shown_rl_drop   = UINT32_MAX;
+static uint32_t         s_shown_rl_disc   = UINT32_MAX;
 #endif
 
 // Skip-if-unchanged caches (house rule: setters never re-render for
@@ -85,7 +86,7 @@ static void refresh_cb(lv_timer_t *t)
     if (lv_screen_active() != s_scr)
         return;
 
-    char buf[48];
+    char buf[64];  // frames + discretes + dropped + "12345/30000MB" needs ~45
 
 #if CONFIG_VROD_J1850_ADC_GPIO >= 0
     // Bus amplitude from the dedicated ADC probe (GPIO 22, second wire
@@ -153,10 +154,11 @@ static void refresh_cb(lv_timer_t *t)
     ride_log_stats_t rl;
     ride_log_get_stats(&rl);
     if (rl.state != s_shown_rl_state || rl.frames != s_shown_rl_frames ||
-        rl.dropped != s_shown_rl_drop) {
+        rl.dropped != s_shown_rl_drop || rl.discretes != s_shown_rl_disc) {
         s_shown_rl_state  = rl.state;
         s_shown_rl_frames = rl.frames;
         s_shown_rl_drop   = rl.dropped;
+        s_shown_rl_disc   = rl.discretes;
         const char *name;
         uint32_t    col;
         switch (rl.state) {
@@ -182,7 +184,10 @@ static void refresh_cb(lv_timer_t *t)
             break;
         }
         if (rl.state == RIDE_LOG_RECORDING || rl.state == RIDE_LOG_IDLE) {
-            snprintf(buf, sizeof(buf), "%s  %luf d%lu  %lu/%luMB", name, (unsigned long)rl.frames,
+            // f=frames, e=discrete events, d=dropped. Distinct letters on
+            // purpose: 'd' for both discretes and dropped read as one field.
+            snprintf(buf, sizeof(buf), "%s  %luf %lue d%lu  %lu/%luMB", name,
+                     (unsigned long)rl.frames, (unsigned long)rl.discretes,
                      (unsigned long)rl.dropped, (unsigned long)rl.mb_used,
                      (unsigned long)rl.mb_total);
         } else {
