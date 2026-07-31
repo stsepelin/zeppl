@@ -57,6 +57,20 @@
 #define VROD_PIN_GPS_CLAIMED(p) 0
 #endif
 
+// 20, 22 and 24 are hardcoded rather than derived from
+// CONFIG_VROD_J1850_RX_GPIO / CONFIG_VROD_J1850_TX_GPIO on purpose. Those two
+// symbols depend on VROD_J1850_SNIFFER and VROD_J1850_TX respectively, and this
+// reader is deliberately independent of both (it runs with the sniffer off and
+// the ride log off). In that configuration the symbols do not exist, and because
+// they would be used inside _Static_assert - real C, not the preprocessor - an
+// undefined identifier is a hard compile error, not a silent 0. Deriving them
+// safely needs a per-symbol "#ifndef ... #define ... 0" fallback, the same shape
+// as the ACTIVE_LOW block above.
+//
+// CONSEQUENCE, stated plainly: if the J1850 TX pin ever moves off 24, this guard
+// goes stale silently - it will keep protecting 24 and stop protecting the new
+// pin. Same for RX off 20. 22 has no Kconfig symbol at all, so the literal is
+// correct there regardless.
 #define VROD_PIN_CLAIMED(p)                                                                        \
     ((p) == 0 || (p) == 1 ||     /* 32.768 kHz RTC crystal */                                      \
      (p) == 6 ||                 /* ESP32-C6 IO2 strap */                                          \
