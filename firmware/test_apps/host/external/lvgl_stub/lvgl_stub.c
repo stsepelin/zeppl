@@ -25,6 +25,7 @@ void lv_stub_reset(void)
     g_lv_last_text_color                   = 0;
     g_lv_last_recolor                      = 0;
     g_lv_last_recolor_opa                  = -1;
+    g_lv_obj_set_width_calls               = 0;
 }
 
 // --- Object creation -------------------------------------------------------
@@ -247,10 +248,13 @@ void *lv_obj_get_user_data(lv_obj_t *obj)             { return obj->user_data; }
 int g_lv_stub_obj_height = 0;
 
 void lv_obj_set_size(lv_obj_t *o, int w, int h)                       { (void)o; (void)w; (void)h; }
+int  g_lv_obj_set_width_calls = 0;
+int  g_lv_last_width          = 0;
 void lv_obj_set_width(lv_obj_t *o, int w)
 {
     (void)o;
-    (void)w;
+    g_lv_obj_set_width_calls++;
+    g_lv_last_width = w;
 }
 void lv_obj_set_height(lv_obj_t *o, int h)
 {

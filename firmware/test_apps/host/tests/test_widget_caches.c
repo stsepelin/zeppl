@@ -620,6 +620,32 @@ static void test_notif_banner_app_icon(void)
     notification_banner_update(w, &n, NULL);  // INFO->INFO, new notif, icon still NULL
 }
 
+// The sender gets only the room the tag or icon leaves, so a long name cannot
+// run over it. 364 px content width, 20 px per tag character, 14 px gap.
+static void test_notif_banner_sender_fits_beside_tag(void)
+{
+    lv_obj_t      *w       = notification_banner_create(NULL, NULL);
+    notification_t n       = make_sms();
+    uint8_t        icon[4] = {0};
+
+    n.kind = NOTIF_KIND_CALL;
+    notification_banner_update(w, &n, NULL);
+    TEST_ASSERT_EQUAL_INT(364 - 4 * 20 - 14, g_lv_last_width);  // "CALL"
+
+    lv_stub_reset();
+    strcpy(n.sender, "BOB");
+    notification_banner_update(w, &n, NULL);
+    TEST_ASSERT_EQUAL_INT(0, g_lv_obj_set_width_calls);  // same tag -> no relayout
+
+    n.call_in_progress = true;
+    notification_banner_update(w, &n, NULL);
+    TEST_ASSERT_EQUAL_INT(364 - 7 * 20 - 14, g_lv_last_width);  // "IN CALL"
+
+    n.kind = NOTIF_KIND_SMS;
+    notification_banner_update(w, &n, icon);
+    TEST_ASSERT_EQUAL_INT(364 - 48 - 14, g_lv_last_width);  // app icon
+}
+
 // The call buttons must route their actions through the registered callback.
 static call_action_t s_actions[8];
 static int           s_action_count = 0;
@@ -1053,6 +1079,7 @@ void RunTests(void)
     RUN_TEST(test_notif_banner_dismiss_hides_and_goes_quiet);
     RUN_TEST(test_notif_banner_kind_variants);
     RUN_TEST(test_notif_banner_app_icon);
+    RUN_TEST(test_notif_banner_sender_fits_beside_tag);
     RUN_TEST(test_notif_banner_info_height_clamps);
     RUN_TEST(test_notif_banner_buttons_route_actions);
     RUN_TEST(test_media_banner_hidden_is_quiet);
