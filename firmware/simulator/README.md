@@ -32,6 +32,31 @@ cmake --build build --parallel
 
 Quit by closing the SDL window or hitting Ctrl-C.
 
+## Map benchmark
+
+`map_perf` replays a recorded route through the real map code, headless, and
+prints timings plus a hash of every pixel. After an optimisation the timings
+should move and the hashes must not. The fixtures left the tree with the
+flash-embedded demo, so take them from history:
+
+```sh
+git show 78daf7cf^:firmware/main/assets/corridor.zmta > /tmp/corridor.zmta
+git show 78daf7cf^:firmware/main/assets/track.txt > /tmp/track.txt
+cmake -B build-perf -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build-perf --target map_perf --parallel
+./build-perf/map_perf /tmp/corridor.zmta /tmp/track.txt
+```
+
+Build with `RelWithDebInfo` (`-O2`, as the firmware does); the default build is
+unoptimised. Host timings are relative: they do not model the P4's PSRAM.
+
+| Row | Measures |
+|---|---|
+| `heading-up` | per-frame map render while riding (rotated view) |
+| `north-up` | per-frame map render without rotation |
+| `tile` | rasterising one new tile, the cause of frame spikes |
+| `uncached` | redrawing the whole view each frame, as before the tile cache |
+
 ## What's connected
 
 | Piece | Source | How |
