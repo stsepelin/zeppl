@@ -20,8 +20,10 @@
 
 // The two body fonts grow a .fallback at runtime — both are made mutable
 // by the manual const-strip in jbm_bold_*.c (see firmware/CLAUDE.md).
-LV_FONT_DECLARE(jbm_bold_26);
-LV_FONT_DECLARE(jbm_bold_33);
+// Not LV_FONT_DECLARE: that declares them const, so an optimising compiler may
+// drop the store below (clang -O2 does) and every emoji turns into a box.
+extern lv_font_t jbm_bold_26;
+extern lv_font_t jbm_bold_33;
 
 // Per-platform path provisioning. On firmware the TTF is embedded via
 // EMBED_FILES and we hand FreeType a memfs-wrapped pointer (avoids
@@ -87,13 +89,10 @@ void emoji_font_init(void)
     lv_font_t *e26 = create_emoji_font(path, 26);
     lv_font_t *e33 = create_emoji_font(path, 33);
     if (e26) {
-        // LV_FONT_DECLARE expands to `extern const lv_font_t`, but the
-        // matching definition is non-const (manual const-strip). Casting
-        // here writes through the real .data symbol.
-        ((lv_font_t *)&jbm_bold_26)->fallback = e26;
+        jbm_bold_26.fallback = e26;
     }
     if (e33) {
-        ((lv_font_t *)&jbm_bold_33)->fallback = e33;
+        jbm_bold_33.fallback = e33;
     }
     EMOJI_LOG_I("emoji fallback attached: 26=%p 33=%p", (void *)e26, (void *)e33);
 }
