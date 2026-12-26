@@ -94,6 +94,7 @@ idf_component_register(
              espressif__esp_codec_dev bt spi_flash esp_adc
              esp_driver_rmt esp_driver_gptimer
              esp_driver_usb_serial_jtag  # USB frame injector (usb_inject.c)
+             esp_driver_uart  # GPS module and the ride-log serial dump
              fatfs esp_driver_sdmmc sdmmc  # ride-log SD sink (CONFIG_VROD_RIDE_LOG)
     LDFRAGMENTS linker.lf
 )
