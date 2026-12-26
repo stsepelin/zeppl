@@ -1,10 +1,43 @@
 # Enclosure — Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C
 
+> ## STATUS — first iteration PRINTED 2026-09-12, REWORK NEEDED
+>
+> The temp/bench build described below has been **printed once**. It is not a
+> render any more. The owner reports it **needs changes before it is usable**.
+>
+> **Defect 1, recorded 2026-12-25: the display did not fit the bore.** The
+> display with its rim measures 115.1 mm; the model had a 115.5 mm bore and the
+> owner had to bore the print out. The model now uses `glass_od` 115.1 and
+> `glass_fit` 1.0, a 116.1 mm bore. Not printed yet: check it on
+> `calibration_base` first.
+>
+> **Defect 2, recorded 2026-12-25: wrong fastener.** The holes in the display's
+> round back plate take a 3.8 mm bolt, i.e. M4. The model bolts the display with
+> M3 (`screw_dia`, shared with the bezel and cover screws). Not changed yet: the
+> case is to be reworked around the new PCB. `VERIFY:` usable thread depth.
+>
+> **Rework needed for carrier PCB rev A (ordered 2026-12-26):** it stacks 9 mm
+> behind the display board, C5 stands 25 mm above it, and the harness connector J1
+> faces the rear. Dimensions: [`../pcb/rev-a/README.md`](../pcb/rev-a/README.md).
+>
+> **Other defects are not recorded.** Until they are, nothing in
+> this document should be read as as-built: every dimension below is still what
+> the model says, not what came off the printer.
+>
+>     MEASURE: the printed part against the model - glass seat Ø, cavity depth,
+>              standoff height and the 74.5 mm bolt square. A first print that
+>              "needs rework" usually means one of these moved.
+>     RECORD:  the actual defect list, then which of them are model changes and
+>              which are print-settings changes. Those are different fixes.
+>
+> Do not print a second copy until the list exists — a second identical print
+> only confirms the first one.
+
 Parametric round enclosure in `enclosure.scad`. **Rear-bolt board fixation** for a
 motorcycle (vibration): the PCB is mounted the way it's designed to be — bolted at
 its 4 mount holes (74.5 mm square) to internal standoffs, from the **rear**.
 
-**Key dimensions:** Ø115 mm face (cover-glass OD, `glass_od`) · 74.5 mm board mount
+**Key dimensions:** Ø115.1 mm face (cover-glass OD, `glass_od`) · 74.5 mm board mount
 square (`mount_square`) · ~50 mm electronics cavity depth (`internal_depth`). Build
 tiers (`simple` / `compromise` / `robust`) tune wall / floor / standoff / gasket —
 see the tier table below. (STL outputs are regenerated from `enclosure.scad`, not

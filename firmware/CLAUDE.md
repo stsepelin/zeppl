@@ -217,6 +217,23 @@ When you add code:
 - **New widget** → if label-based, add to `vrod_widgets` + cache test.
   If arc/scale/image-heavy, mark out-of-scope.
 
+## Hardware state that affects the firmware
+
+Orientation only — full record in
+[`../docs/schematics/j1850_signal_board.md`](../docs/schematics/j1850_signal_board.md).
+
+- **Custom PCB rev A, ordered 2026-12-26, not tested yet:** the five discrete lanes
+  arrive through optocouplers on the custom PCB rev A that drive a 3.3 V output: 12 V
+  across a channel = raw 1. The oil channel sits between +12 V and the switch,
+  so raw 1 = switch closed = no oil pressure.
+- That matches the existing Kconfig defaults: neutral `ACTIVE_LOW=y`, the other
+  four `n`.
+- **Rev A moves pins:** J1850 TX 24 -> 50, turn L 47 -> 32, beam 48 -> 51, oil
+  46 -> 49, GPS RX off 21. Not implemented; table and the list of owed changes:
+  [`../hardware/pcb/rev-a/README.md`](../hardware/pcb/rev-a/README.md).
+- `CONFIG_VROD_DISCRETE_INPUTS` logs raw + logical and writes **no**
+  `vehicle_data` yet. Polarity is per-lane Kconfig, never hard-coded.
+
 ## When in doubt
 
 - **Adding a managed component** — check `memory/feedback_ecosystem_compat.md`

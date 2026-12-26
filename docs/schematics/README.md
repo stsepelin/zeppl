@@ -16,6 +16,10 @@ without any toolchain. (Exceptions: the matplotlib drawings —
 > the roadmap + session notes, not kept as a buildable drawing). TX
 > build itself is still Stage 4, gated on the 2N2907A + bench self-sniff.
 
+> **Rev A (ordered 2026-12-26) is not drawn here.** Its schematic is
+> [`../../hardware/pcb/rev-a/schematic.pdf`](../../hardware/pcb/rev-a/schematic.pdf).
+> The drawings below describe the perfboards it replaces.
+
 | Drawing | Built in | What it is |
 |---|---|---|
 | `j1850_rx.py/.svg` | Phase 2 Stage 1–2 | J1850 RX front end alone: 7.5V zener clamp + 10k/4.7k divider → sniffer GPIO. Correct and unchanged. Build this first — it can't disturb the bus. (The temporary GPIO 22 ADC amplitude probe is a second wire off node B — firmware `CONFIG_VROD_J1850_ADC_GPIO`; not drawn.) **Phase 3:** the permanent harness needs a **comparator / Schmitt** stage here for noise immunity — not the P4 glitch filter (it desyncs decode; see the roadmap Phase 3 note + `../../firmware/docs/reference/j1850-toggling-isr-candidate.md`). This bare-divider drawing is the bench build. |

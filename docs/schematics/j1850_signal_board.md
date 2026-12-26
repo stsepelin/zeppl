@@ -1,5 +1,42 @@
 # Signal board v4 — perfboard build (18x24 pad-per-hole, bike build)
 
+> ## DECIDED 2026-12-25 — optocoupler inputs; divider lanes stay unconnected
+>
+> **Same day, later: the ready-made modules are dropped.** The owner chose to go
+> straight to a factory-assembled custom PCB (rev A). The lane mapping and the
+> reasoning below carry over to it; the DFR0911 part itself does not.
+> **Ordered 2026-12-26:** [`../../hardware/pcb/rev-a/`](../../hardware/pcb/rev-a/README.md).
+> Three GPIOs in the table changed there: turn L 32, beam 51, oil 49.
+>
+> Owner delegated the design decisions and asked for the safest build for
+> someone new to electronics. **NOT BOUGHT, NOT BUILT.** Everything below about
+> options A/B, D_p/D_n, R_BLEED, Rpu and the 3V3 conductor is history, not build
+> instructions.
+>
+> The five discretes go through two DFRobot
+> [DFR0911](https://wiki.dfrobot.com/dfr0911/) 4-channel 12 V → 3.3 V modules.
+> This board keeps only its transceiver and 12 V transit roles.
+>
+> | Lane | IM pin | Module + | Module − | GPIO |
+> |---|---|---|---|---|
+> | turn L | 3 | A 1+ | GND | 47 |
+> | turn R | 4 | A 2+ | GND | 52 |
+> | high beam | 2 | A 3+ | GND | 48 |
+> | neutral | 10 | A 4+ | GND | 30 |
+> | oil | 9 | B 1+ = fused +12 V | B 1− = IM 9 | 46 |
+>
+> - **Why:** no conductor joins a 12 V lane to a P4 pin, so the VIH margin, the
+>   3.6 V maximum and the dark-board back-feed stop being design problems, and no
+>   divider rework is needed. The oil channel is its own pull-up, like the stock lamp.
+> - **470 Ω 1 W in each lane at the harness end** limits a chafed-wire short to
+>   about 31 mA at 14.5 V (calculated, 0.45 W).
+> - `MEASURE:` module output at 9 / 11 / 14.5 V in with 470 Ω in series, and its
+>   off level. The vendor page gives no input threshold or resistor value.
+> - **Fuel is in scope for the custom PCB rev A:** 100k / 100k divider, 330 nF,
+>   input protection. `MEASURE:` settling time after key-on and the
+>   cluster-removed calibration, both from ride logs; neither changes the circuit.
+> - **Deferred:** RX R2 on this board.
+
 Soldering map and check-out procedure for the **full bike signal board**: the
 J1850 transceiver (RX bare divider + high-side TX) **plus the six 12V discrete
 dividers**, all landing on one P4 comb. Top / component-side view. Coordinates

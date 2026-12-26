@@ -14,6 +14,11 @@
 > [`../ROADMAP.md`](../ROADMAP.md). Hardware reference:
 > [`../reference/HARDWARE.md`](../reference/HARDWARE.md).
 
+> **2026-12-26: carrier PCB rev A is ordered** and replaces the perfboards, the
+> divider lanes and the bare RX divider described below. Those sections stay as
+> the measurement record behind it. Design:
+> [`../../hardware/pcb/rev-a/README.md`](../../hardware/pcb/rev-a/README.md).
+
 Everything up to here has kept the stock cluster wired in parallel (via the
 proxy box) as a safety net. Phase 3 is the commitment step: read the signals
 that are **not** on the J1850 bus, harden the electronics for the permanent

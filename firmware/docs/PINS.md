@@ -78,6 +78,24 @@ Details in the roadmap's Phase 3 fuel-sender caveat.)
 > `ble-bringup-bisect.md` addendum; re-run the canary after
 > IDF/toolchain bumps.
 
+## Carrier PCB rev A (ordered 2026-12-26) — firmware not adapted yet
+
+The tables in this file describe today's firmware and the perfboard. Rev A:
+
+| GPIO | Rev A use | Today |
+|---|---|---|
+| 32 / 52 / 51 | turn L / turn R / high beam | 47 / 52 / 48 |
+| 30 / 49 | neutral / oil | 30 / 46 |
+| 31 / 2 / 3 | key on / accessory (IM-12) / spare (IM-8) | free |
+| 20 / **50** | J1850 RX / **TX** | 20 / 24 |
+| 22 / 21 | fuel ADC / battery ADC | 22 reserved / GPS RX |
+| 28 / 29 | serial or GPS, in / out | free |
+
+**Avoid 46, 47 and 48 for inputs.** GPIO39-48 are powered from VDD_IO_5, which
+this board feeds from the chip's LDO4 only while the SD card is mounted: no card,
+no input. **24 and 25** are the display board's USB data lines. Source:
+[`../../hardware/pcb/rev-a/README.md`](../../hardware/pcb/rev-a/README.md).
+
 ## Free on the header (Phase 3 discrete inputs, etc.)
 
 2, 3, 4, 5, 25, 28, 29, 31, 32, 34, 36, 49, 50, 51

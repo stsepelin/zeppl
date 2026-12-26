@@ -1,12 +1,32 @@
 # BOM — protected bike-power chain (12V → 5V)
 
-> **⚠ CURRENT DEVIATION — F1 is NOT installed.** F1 is specified inline in the
-> harness at the IM pin-6 tap; it is not fitted. The `j1850_signal_board` (v4) is
-> drawing from pin 6 **unfused**, backed only by the vehicle's own IM-circuit fuse,
-> which is sized for the instrument module and not for our conductor. **Blocking:
-> fit F1 before the next on-bike session and unconditionally before the power board
-> is connected.** Detail:
-> [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md).
+> ## Prototype scope — DECIDED 2026-12-25
+>
+> **Superseded 2026-12-26:** the supply is part of the ordered
+> [carrier PCB rev A](../../hardware/pcb/rev-a/README.md). This perfboard is not
+> used in the prototype; the rest is the record.
+>
+> **The built power board goes into the prototype unchanged.** P6KE18A, C_HOLD,
+> U_SUP and R_BLEED below are deferred to the custom PCB, not fitted now.
+>
+> - **P6KE16A stays.** The mini560's IC was never identified: the MP1584 figures
+>   below are an assumption, and MP1584 needs an external catch diode that the
+>   recorded module description does not list. With the limit unknown, the lower
+>   22.5 V clamp is the safer one. `VERIFY:` it stays cool at 15 V in, 50 °C.
+> - **U_SUP / C_HOLD:** the ride log already syncs every second. Bench power-cut
+>   and slow-ramp tests decide whether that is enough.
+> - **R_BLEED:** not needed with the optocoupler inputs, see
+>   [`j1850_signal_board.md`](j1850_signal_board.md).
+
+> **F1 deviation CLOSED — F1 was installed 2026-07-31.** The 2 A blade fuse in
+> its inline holder is fitted in the harness at the IM pin-6 tap, upstream of the
+> signal board, as specified. This banner previously read "**F1 is NOT
+> installed**" and stayed that way after the fuse went in; the installation is
+> recorded in
+> [`j1850_signal_board.md`](j1850_signal_board.md) and
+> [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md),
+> but not here. **Corrected 2026-09-12 — the two documents disagreed and this
+> one was the stale side.**
 
 Bill of materials for the `bike-power-chain.py/.svg` drawing. Derived from the
 parts table in [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md);

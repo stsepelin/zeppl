@@ -89,6 +89,11 @@ The first phase that touches the bike. Full detail:
 Take the stock cluster out and run standalone. Full detail:
 [`phases/phase3-cluster.md`](phases/phase3-cluster.md).
 
+- **Carrier PCB rev A — ordered 2026-12-26** (JLCPCB, five assembled): isolated
+  inputs, 12 V to 5 V supply, J1850 with a comparator receiver, fuel and battery
+  inputs, on one board that plugs into the display. **Nothing built or tested.**
+  Replaces both perfboards and closes the divider A/B question.
+  [`../hardware/pcb/rev-a/`](../hardware/pcb/rev-a/README.md)
 - **Read all 12-pin discrete signals** (turns, beam, oil, neutral, fuel). The
   five discretes share a divider design; fuel needs its own front end.
   **Polarity is a per-line firmware flag** —
@@ -139,6 +144,23 @@ unit) — over a shared **contract** (a command seam + the versioned protocol in
   with a ~€2 CAN transceiver + a USB-CAN dongle — **no bike, no second board**.
 - **D — physical board split** ◻: separate engine + head-unit boards over CAN,
   only once a real second display exists.
+
+## Winter 2026-27: rev A
+
+The bike is laid up until summer 2027, so everything here is bench work.
+
+1. ⏳ Confirm JLCPCB's production file and parts placement
+   ([checklist](../hardware/pcb/rev-a/ordered-2026-12-26/README.md)).
+2. ◻ Firmware for rev A: new pins, claimed-pin guard, lanes into `vehicle_data`,
+   fuel and battery ADC, transmit only while KEY_ON reads 1.
+3. ◻ Harness parts (owner orders) and the adapter cable.
+4. ◻ Bench bring-up ([steps](../hardware/pcb/rev-a/BRINGUP.md)).
+5. ◻ Enclosure rework around the new board: 116.1 mm bore, M4 bolts, new depth.
+6. ◻ Summer 2027: on the bike beside the stock cluster first, then alone. Rev B after.
+
+Items 4, 6, 7, 8 and 9 below concern the perfboards that rev A replaces; they
+stay as the record, not as work to do. Fuel calibration and the shutdown tests
+carry over to rev A.
 
 ## Near-term open follow-ups
 1. **DTC — real non-zero code test** (unplug the IM → `U1255`). The *procedure*
