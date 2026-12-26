@@ -2,7 +2,7 @@
 
 Digital instrument cluster for a 2009 Harley-Davidson V-Rod. Waveshare
 ESP32-P4-WIFI6-Touch-LCD-3.4C, 800×800 round MIPI-DSI panel.
-ESP-IDF v6.0.1 / LVGL 9.4 / GCC 15 (RISC-V).
+ESP-IDF v6.1.1 / LVGL 9.6 / GCC 15 (RISC-V).
 
 Background:
 
@@ -54,7 +54,7 @@ cmake -B build -S . && cmake --build build && ./build/vrod_sim
 ```
 
 CI: `host-tests.yml` (Unity + 100 % line/branch gate on the policy scope),
-`firmware-build.yml` (`espressif/idf:v6.0.1` container), and `lint.yml`
+`firmware-build.yml` (`espressif/idf:v6.1.1` container), and `lint.yml`
 (clang-format + hygiene hooks via pre-commit).
 
 ## Pre-commit hooks
@@ -139,12 +139,15 @@ through `contract/command`, not by reaching into its modules.** `main.c` +
 
 ## Patches & gotchas (operational)
 
-- **`AnimatedGIF.h` MAX_WIDTH 480 → 800.** LVGL's bundled GIF decoder
-  hard-caps width at 480; our boot GIF is 800. Patched at CMake configure
-  time in `main/CMakeLists.txt` — idempotent, re-applies after a fresh
-  `managed_components/` fetch. Don't manually edit the patched file. The
-  path in the CMake patch must match the current LVGL layout
-  (`src/libs/gif/AnimatedGIF.h` — *not* the older `gif/AnimatedGIF/src/`).
+- **Library versions are pinned in `dependencies.lock`.** Without it every
+  fresh build takes the newest release of everything, which broke CI in December
+  2026 with no change on our side. The CI image must match the lock's `idf`
+  version. To update: delete the lock, build, then check the display itself.
+- **Boot GIF width.** LVGL rejects GIFs wider than `CONFIG_LV_GIF_MAX_WIDTH`
+  (480 by default) without a build error; ours is 600, so it is set to 800.
+- **esp_hosted 3 does not start Bluetooth by itself.**
+  `esp_hosted_bt_host_stack_setup()` must run before `nimble_port_init()`. A 3.x
+  host works with the C6's 2.x firmware; a 2.x host does not work with 3.x.
 - **PPA is on** (`CONFIG_LV_USE_PPA=y`, `CONFIG_LV_DRAW_BUF_ALIGN=128`).
   The old banding was purely an alignment bug: the LVGL PPA draw unit
   requires `CONFIG_LV_DRAW_BUF_ALIGN` to EQUAL

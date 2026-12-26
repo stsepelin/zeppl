@@ -12,6 +12,7 @@
 **/build-*
 **/managed_components
 **/dependencies.lock
+!firmware/dependencies.lock
 **/sdkconfig
 **/coverage.info
 **/coverage.tested.info

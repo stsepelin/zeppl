@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "esp_hosted_bt_host_stack.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
@@ -492,6 +493,16 @@ void ble_peripheral_init(void)
     // NVS is already initialised by settings_store_init() in app_main —
     // NimBLE just needs it available before nimble_port_init runs, not a
     // dedicated init here. Caller is responsible for the ordering.
+    // esp_hosted 3 no longer starts the C6 controller or its HCI link by itself.
+    // Without them the rest of the stack has nothing to talk to, but the gauge
+    // must still come up, so report and leave Bluetooth off.
+    esp_hosted_bt_host_stack_cfg_t hosted = ESP_HOSTED_BT_HOST_STACK_CONFIG_DEFAULT();
+    esp_err_t                      err    = esp_hosted_bt_host_stack_setup(&hosted);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "hosted BT setup: %s", esp_err_to_name(err));
+        return;
+    }
+
     int rc = nimble_port_init();
     if (rc != 0) { ESP_LOGE(TAG, "nimble_port_init rc=%d", rc); return; }
 

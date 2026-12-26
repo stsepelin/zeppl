@@ -228,21 +228,6 @@ endif()
 # simple form so the font .c files compile inside the main component.
 target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
 
-# LVGL's bundled AnimatedGIF decoder hard-caps width at 480 px. Our boot GIF
-# is 800×800; patch the constant up to 800 to match the panel width so
-# GIF_openRAM accepts the file. Idempotent — no-op once already patched.
-# Runs each configure so a clean managed_components fetch (CI, fresh clone)
-# re-applies it automatically.
-set(_ANIM_GIF_H "${CMAKE_SOURCE_DIR}/managed_components/lvgl__lvgl/src/libs/gif/AnimatedGIF.h")
-if(EXISTS "${_ANIM_GIF_H}")
-    file(READ "${_ANIM_GIF_H}" _content)
-    string(REPLACE "#define MAX_WIDTH 480" "#define MAX_WIDTH 800" _patched "${_content}")
-    if(NOT "${_patched}" STREQUAL "${_content}")
-        file(WRITE "${_ANIM_GIF_H}" "${_patched}")
-        message(STATUS "Patched AnimatedGIF MAX_WIDTH 480 -> 800")
-    endif()
-endif()
-
 # jbm_bold_26 / jbm_bold_33 have their `lv_font_t` struct definition
 # manually patched to drop `const` (search the .c files for the literal
 # "lv_font_t jbm_bold_" — no `const` qualifier on those lines). Without

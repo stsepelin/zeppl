@@ -21,7 +21,7 @@ static const char *TAG = "sd_mount";
 static sdmmc_card_t        *s_card;
 static sd_pwr_ctrl_handle_t s_pwr;
 
-#if CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE
+#if CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO
 // esp_hosted creates and owns the single SD/MMC controller very early at boot,
 // and the IDF >= 6.0 driver refuses a second creation. These stubs replace the
 // driver's init/deinit so mounting slot 0 reuses the live controller instead of
@@ -52,7 +52,7 @@ esp_err_t sd_mount(void)
     sdmmc_host_t host    = SDMMC_HOST_DEFAULT();
     host.slot            = SDMMC_HOST_SLOT_0;
     host.pwr_ctrl_handle = s_pwr;
-#if CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE
+#if CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO
     host.init   = sdmmc_host_init_stub;
     host.deinit = sdmmc_host_deinit_stub;
 #endif

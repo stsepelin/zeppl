@@ -354,7 +354,7 @@ moving-map screen) with regen commands: [`../screens/`](../screens/).
 
 ## Development environment
 
-macOS (MacBook Pro); Zed + clangd via `compile_commands.json`; ESP-IDF v6.0.1
+macOS (MacBook Pro); Zed + clangd via `compile_commands.json`; ESP-IDF v6.1.1
 (native C/C++); target esp32p4; LVGL 9.x via the ESP-IDF component manager; BLE =
 NimBLE host on the P4, controller on the ESP32-C6 via esp_hosted VHCI over SDIO;
 programming over USB-C (no separate programmer). Live version in

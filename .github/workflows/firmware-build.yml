@@ -10,7 +10,9 @@ jobs:
     name: idf.py build (esp32p4)
     runs-on: ubuntu-latest
     container:
-      image: espressif/idf:v6.0.1
+      # Keep in step with the idf version in firmware/dependencies.lock: a
+      # mismatch makes the component manager re-resolve every library.
+      image: espressif/idf:v6.1.1
     steps:
       - uses: actions/checkout@v4
 

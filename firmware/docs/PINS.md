@@ -73,7 +73,7 @@ Details in the roadmap's Phase 3 fuel-sender caveat.)
 > this firmware before `app_main`. Root cause was ~2 KB of
 > pre-scheduler internal-heap margin on rev<v3 silicon (the SRAM above
 > 0x4ff3afc0 joins the heap late; esp_hosted's WiFi-sized SDIO queues
-> ate the rest) — fixed by `CONFIG_ESP_HOSTED_SDIO_TX/RX_Q_SIZE=6` in
+> ate the rest) — fixed by `CONFIG_ESP_HOSTED_HOST_SDIO_TX/RX_Q_SIZE=6` in
 > `sdkconfig.defaults`. **Phase 3's fuel ADC is unblocked.** Full story
 > + regression canary (`CONFIG_VROD_ADC_REPRO`) in the
 > `ble-bringup-bisect.md` addendum; re-run the canary after

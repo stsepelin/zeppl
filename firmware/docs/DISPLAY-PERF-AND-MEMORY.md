@@ -1,7 +1,7 @@
 # Display performance & memory — constraints, rules, and a feature playbook
 
 This board (Waveshare ESP32-P4, 800×800 round MIPI-DSI, RGB565, ESP-IDF v6 /
-LVGL 9.4) renders the whole UI in **software** and runs **right at the edge of
+LVGL 9.6) renders the whole UI in **software** and runs **right at the edge of
 internal RAM**. Several days of perf and crash debugging produced a set of
 non-obvious rules. Read this before adding or changing anything that draws.
 
@@ -80,7 +80,7 @@ both CPUs are scheduling — **before that, every task stack fights for
 a ~151 KB pool** (RETENT_RAM+RTCRAM+TCM). esp_hosted's WiFi-sized SDIO
 queues used to eat ~88 KB of it, leaving ~2 KB of boot margin; that is
 why "one more component" (esp_adc) tipped the boot into an assert
-loop. Fixed by `CONFIG_ESP_HOSTED_SDIO_TX/RX_Q_SIZE=6` (BLE HCI needs
+loop. Fixed by `CONFIG_ESP_HOSTED_HOST_SDIO_TX/RX_Q_SIZE=6` (BLE HCI needs
 nothing more). Regression canary: `CONFIG_VROD_ADC_REPRO`. Full story
 in `ble-bringup-bisect.md`.
 

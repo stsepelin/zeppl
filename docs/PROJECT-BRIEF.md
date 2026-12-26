@@ -50,7 +50,7 @@ idle state + the moving-map screen — in [`screens/`](screens/README.md).
 
 - **OS**: macOS (MacBook Pro)
 - **Editor**: Zed
-- **Framework**: ESP-IDF v6.0.1 (with patched Waveshare BSP — `esp_lvgl_adapter >=0.4.0,<0.4.3`; 0.4.3 needs a post-v6.0.1 IDF)
+- **Framework**: ESP-IDF v6.1.1 (with patched Waveshare BSP); library versions are pinned in `firmware/dependencies.lock`
 - **Target chip**: esp32p4
 - **Project root**: `/Users/stsepelin/Workspace/My Projects/harley` (firmware in `firmware/`, Android app in `companion/`)
 
