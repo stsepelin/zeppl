@@ -79,7 +79,8 @@
      (p) == 20 ||                /* J1850 RX */                                                    \
      (p) == 22 ||                /* reserved: fuel-sender ADC */                                   \
      (p) == 23 ||                /* GT911 touch reset */                                           \
-     (p) == 24 ||                /* J1850 TX */                                                    \
+     (p) == 24 ||                /* J1850 TX, USB data */                                          \
+     (p) == 25 ||                /* USB data */                                                    \
      (p) == 26 || (p) == 27 ||   /* LCD backlight PWM, LCD reset */                                \
      (p) == 33 ||                /* LCD TE */                                                      \
      (p) == 35 ||                /* BOOT strap */                                                  \
@@ -88,10 +89,21 @@
      (p) == 53 || (p) == 54 ||   /* audio PA enable, C6 reset */                                   \
      VROD_PIN_GPS_CLAIMED(p))
 
+// GPIO46-48 are powered from VDD_IO_5, which only sd_mount() switches on. In a
+// build that never mounts the card they read a dead pin, not a level.
+#if CONFIG_VROD_RIDE_LOG || CONFIG_VROD_MAP_SD
+#define VROD_PIN_UNPOWERED(p) 0
+#else
+#define VROD_PIN_UNPOWERED(p) ((p) >= 46 && (p) <= 48)
+#endif
+
 #define VROD_LANE_PIN_OK(p, lane)                                                                  \
     _Static_assert(!VROD_PIN_CLAIMED(p),                                                           \
                    "discrete lane '" lane "' points at a GPIO claimed by the board, the "          \
-                   "cluster or a strap - see firmware/docs/PINS.md")
+                   "cluster or a strap - see firmware/docs/PINS.md");                              \
+    _Static_assert(!VROD_PIN_UNPOWERED(p),                                                         \
+                   "discrete lane '" lane "' is on GPIO46-48, which have no power unless the "     \
+                   "ride log or the SD map is enabled")
 
 VROD_LANE_PIN_OK(CONFIG_VROD_DISCRETE_TURN_L_GPIO, "turn_l");
 VROD_LANE_PIN_OK(CONFIG_VROD_DISCRETE_TURN_R_GPIO, "turn_r");
@@ -211,7 +223,21 @@ static void discrete_task(void *arg)
              POLL_MS);
 
     uint32_t since_snapshot = 0;
+#if CONFIG_VROD_RIDE_LOG
+    uint32_t session = 0;
+#endif
     for (;;) {
+#if CONFIG_VROD_RIDE_LOG
+        // A recording can start long after boot: forget the last levels so its
+        // file opens with every lane's state, including lanes that never move.
+        ride_log_stats_t rl;
+        ride_log_get_stats(&rl);
+        if (rl.session != session) {
+            session = rl.session;
+            for (size_t i = 0; i < LANE_COUNT; i++)
+                s_last_raw[i] = -1;
+        }
+#endif
         for (size_t i = 0; i < LANE_COUNT; i++) {
             if (s_lanes[i].gpio < 0)
                 continue;

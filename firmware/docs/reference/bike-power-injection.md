@@ -107,7 +107,9 @@ only thing standing between a wrong-version module and a dead P4.
 - Bench the module **on its own, before it goes on the board**: 12.0 V in
   (current-limited ~0.3 A), **EN left unconnected** — the output appearing is
   itself the confirmation that EN is pulled up internally.
-- Measure the output at **no load, ~1 A (5 Ω) and briefly ~2 A (2.5 Ω)**.
+- Measure the output at **no load** first. Once that reading is good, raise the
+  supply limit to **~1.5 A** and repeat at **~1 A (5 Ω) and briefly ~2 A (2.5 Ω)**.
+  10 W out needs about 1 A in, so at 0.3 A a good module would sag and look bad.
 - **Accept only if all three readings sit inside 4.75–5.25 V.** ~9 V or ~12 V =
   wrong version, scrap it. Sagging below 4.75 V at 2 A = cannot carry the peak,
   scrap it. Bench the spare the same way.

@@ -8,8 +8,8 @@ Needed: a bench supply with adjustable current limit, a second 3.3 V source, a
 multimeter, two 10 ohm 10 W resistors.
 
 Rules: change wires only with all power off, USB included. If the supply goes
-into current limit, or something is hot or smells, switch off and find out why
-before trying again. Test one board fully before powering a second.
+into current limit and stays there for more than a second, or something is hot or
+smells, switch off and find out why before trying again. Test one board fully before powering a second.
 
 Test points: `VIN` 12 V after D2, `5VB` converter output, `5V` after the eFuse,
 `3V3`, `GND`, `BUS`, `RX`, `TX`.
@@ -22,7 +22,8 @@ Test points: `VIN` 12 V after D2, `5VB` converter output, `5V` after the eFuse,
 
 ## 2. Supply alone
 
-12 V on J1 pin 6, minus on pin 5, limit 0.1 A. No display, no 3.3 V.
+12 V on J1 pin 6, minus on pin 5, limit 0.1 A. No display, no 3.3 V. The limit
+light may flash at switch-on: that is C5 charging, well under a second.
 
 | Check | Expected |
 |---|---|
@@ -50,7 +51,8 @@ two in parallel (1 A). It must stay above 4.75 V. Feel L1, U1 and U2 after ten m
 | oil | 9 | 16 | **to ground** | grounded (no pressure) |
 | key on | - | 6 | - | the board has 12 V |
 
-Off must be close to 0 V. **No J2 pin may ever exceed 3.4 V.** Fuel: 0 to 4 V on
+Off must be close to 0 V. **No J2 pin may ever exceed 3.4 V,
+except 38 and 40, which carry the 5 V from step 2.** Fuel: 0 to 4 V on
 J1 pin 11 gives about half of it on J2 pin 30. Battery: J2 pin 29 gives 1.65 to
 1.78 V at 16 V.
 
@@ -68,7 +70,8 @@ J1 pin 11 gives about half of it on J2 pin 30. Battery: J2 pin 29 gives 1.65 to
 
 Bus loaded with 1.5 kohm to ground. Check: bus level when driven 6.7 to 8.0 V,
 0 V at rest, no pulse longer than 1.3 ms even with the TX pin held high, and
-that the board receives its own frames.
+that the board receives its own frames. With a scope: a 64 us pulse should
+measure about 68 to 75 us on the bus.
 
 ## 6. Abuse
 

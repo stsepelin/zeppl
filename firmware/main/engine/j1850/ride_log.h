@@ -23,6 +23,7 @@ typedef enum {
 
 typedef struct {
     ride_log_state_t state;
+    uint32_t         session;    // recordings started since boot
     uint32_t         frames;     // J1850 frames written this session
     uint32_t         discretes;  // discrete-lane transitions written this session
                                  // (kept separate: a turn signal at ~1.5 Hz would
@@ -45,7 +46,8 @@ void ride_log_stop(void);
 void ride_log_toggle(void);
 
 // Enqueue one decoded frame for persistence. No-op unless RECORDING. Called
-// from the sniffer task; formats + buffers only, never touches the card.
+// from the sniffer task; formats + buffers only, never touches the card. Safe
+// to call at the same time as ride_log_discrete().
 void ride_log_frame(const j1850_frame_t *f);
 
 // One discrete-lane transition, same file and same timestamp base as the

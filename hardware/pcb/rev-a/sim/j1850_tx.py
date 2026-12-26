@@ -7,19 +7,24 @@ s=SC(lambda m,i,u:(out.append(m.decode(errors='replace')),0)[1]); e=EX(lambda *a
 L.ngSpice_Init(s,s,e,None,None,None,None)
 def run(vin,temp,cbus,rbus,r23,r25,old=False):
     clamp=("R25 drv bus %g\nD6 0 bus DZ\n"%r25) if old else ("R25 drv z %g\nD9 z y DN\nD6 0 y DZ68\nD7 z bus DS\nCd8 bus 0 400p\n"%r25)
+    # The bike-tested perfboard: IRLZ44N behind R3/Rg and a bare 10k/4.7k receiver.
+    # FET capacitances are the datasheets' Ciss/Coss/Crss, taken as constant.
+    fet=("R3 g g1 1k\nRg g1 0 10k\nM1 b2 g1 0 0 NMIRL\nCgs g1 0 1.55n\nCgd g1 b2 150p\nCds b2 0 250p" if old
+         else "M1 b2 g 0 0 NM\nCgs g 0 42p\nCgd g b2 8p\nCds b2 0 17p")
+    rx=("R27 n 0 4.7k" if old else "R27 n 0 3.3k\nC23 n 0 1n")
     n=f"""* tx
 VB vin 0 {vin}
 Vg g 0 PULSE(0 3.3 20u 20n 20n 64u 400u)
-M1 b2 g 0 0 NM
+{fet}
 R23 b b2 {r23}
 R24 vin b 10k
 Q2 drv b vin QP
 {clamp}Rb bus 0 {rbus}
 Cb bus 0 {cbus}
 R26 bus n 10k
-R27 n 0 3.3k
-C23 n 0 1n
-.model NM NMOS(LEVEL=1 VTO=1.2 KP=0.3 CGSO=2e-6 CGDO=6e-7 CBD=20p)
+{rx}
+.model NMIRL NMOS(LEVEL=1 VTO=1.8 KP=25)
+.model NM NMOS(LEVEL=1 VTO=1.2 KP=0.3)
 .model QP PNP(IS=6.5e-16 BF=230 VAF=115 IKF=1.08 ISE=5.5e-14 NE=1.83 BR=3.56 VAR=20 IKR=.0 RC=.7 RB=10 CJE=19.8p CJC=14.8p TF=600p TR=111n XTF=1.7 VTF=5 ITF=.65)
 .model DZ D(IS=1e-14 RS=2 BV=7.5 IBV=5m CJO=300p N=1.2)
 .model DZ68 D(IS=1e-14 RS=2 BV=6.8 IBV=5m CJO=300p N=1.2)
@@ -49,7 +54,7 @@ for name,kw in(("OLD proven board",dict(r23=10e3,r25=100,old=True)),("NEW rev A"
     print(name)
     for vin,t,c,r in((12.5,25,4e-9,1.5e3),(14.2,25,4e-9,1.5e3),(9,-20,4e-9,1.5e3),(14.5,70,1e-9,5e3),(14.5,70,10e-9,1.5e3),(12.5,0,10e-9,900)):
         m=run(vin,t,c,r,**kw)
-        print(vin,t,c*1e9,r,"|",round(m.get("vhi",0),2),"|",round((m["tf"]-m["tr"])*1e6,2),"|",round(m["nr"]*1e6,2),round(m["nf"]*1e6,2),"| peak mA",round(-m["iqm"]*1e3))
+        print(vin,t,c*1e9,r,"|",round(m.get("vhi",0),2),"|",round((m["tf"]-m["tr"])*1e6,2),"|",*(("-","-") if kw.get("old") else (round(m["nr"]*1e6,2),round(m["nf"]*1e6,2))),"| peak mA",round(-m["iqm"]*1e3))
 
 
 def lost_ground(diode, icc=0.25, rbus=1500):

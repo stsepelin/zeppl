@@ -52,19 +52,20 @@ def main(paths: list[str]) -> int:
         print(__doc__)
         return 2
 
-    # key -> {count, bad, times[], payloads set, example}
+    # key -> {count, bad, times per file, payloads set, example}
     groups: dict[str, dict] = {}
     total = bad_total = 0
-    # lane -> {gpio, transitions, first_ts, last_ts, seen raw/logical pairs}
-    lanes: dict[str, dict] = {}
+    # Timestamps count from boot, so they only compare within one file.
+    # (path, lane, gpio) -> {transitions, first_ts, last_ts, seen raw/logical pairs}
+    lanes: dict[tuple[str, str, str], dict] = {}
 
     for path in paths:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 d = DISC_RE.search(line)
                 if d:
-                    lane = lanes.setdefault(d.group("lane"), {
-                        "gpio": d.group("gpio"), "n": 0,
+                    lane = lanes.setdefault((path, d.group("lane"), d.group("gpio")), {
+                        "n": 0,
                         "first": d.group("ts"), "last": d.group("ts"),
                         "pairs": set(),
                     })
@@ -80,7 +81,7 @@ def main(paths: list[str]) -> int:
                 data = m.group("bytes").split()
                 key = " ".join(data[:3])
                 g = groups.setdefault(key, {
-                    "count": 0, "bad": 0, "times": [], "payloads": set(),
+                    "count": 0, "bad": 0, "times": {}, "payloads": set(),
                     "example": m.group("bytes").strip(),
                 })
                 g["count"] += 1
@@ -88,7 +89,7 @@ def main(paths: list[str]) -> int:
                     g["bad"] += 1
                     bad_total += 1
                 if m.group("ts"):
-                    g["times"].append(float(m.group("ts")))
+                    g["times"].setdefault(path, []).append(float(m.group("ts")))
                 g["payloads"].add(" ".join(data[3:]))
 
     if not total:
@@ -100,8 +101,7 @@ def main(paths: list[str]) -> int:
     print(hdr)
     print("-" * len(hdr))
     for key, g in sorted(groups.items(), key=lambda kv: -kv[1]["count"]):
-        ts = sorted(g["times"])
-        deltas = [b - a for a, b in zip(ts, ts[1:])]
+        deltas = [b - a for ts in map(sorted, g["times"].values()) for a, b in zip(ts, ts[1:])]
         interval = f"{statistics.median(deltas) * 1000:7.0f}ms" if deltas else "      —"
         meaning = KNOWN.get(key, "?")
         if g["bad"]:
@@ -113,10 +113,14 @@ def main(paths: list[str]) -> int:
         print("\ndiscrete lanes (CONFIG_VROD_DISCRETE_INPUTS):")
         print(f"{'lane':<10} {'gpio':>5} {'edges':>6} {'window':>16}  raw->logical seen")
         print("-" * 62)
-        for name, l in sorted(lanes.items(), key=lambda kv: -kv[1]["n"]):
+        shown = None
+        for (path, name, gpio), l in sorted(lanes.items(), key=lambda kv: (kv[0][0], -kv[1]["n"])):
+            if path != shown and len(paths) > 1:
+                print(f"{path}:")
+            shown = path
             pairs = " ".join(f"{r}->{g}" for r, g in sorted(l["pairs"]))
             window = f"{l['first']}..{l['last']}"
-            print(f"{name:<10} {l['gpio']:>5} {l['n']:>6} {window:>16}  {pairs}")
+            print(f"{name:<10} {gpio:>5} {l['n']:>6} {window:>16}  {pairs}")
         print("  raw->logical shows the active-low mapping as it was applied;")
         print("  a lane that only ever shows one pair never changed state.")
 

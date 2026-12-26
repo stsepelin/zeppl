@@ -146,10 +146,10 @@ menu "V-Rod cluster"
         depends on VROD_DISCRETE_INPUTS
         default n
         help
-            UNVERIFIED — not measured. Likely ground-switched like neutral (the
-            lamp is the pull-up), but that is a guess until measured, and the
-            guess is not encoded here. See the ground-switched MEASURE: item in
-            docs/schematics/j1850_signal_board.md.
+            Measured 2026-09-12: the switch pulls the line to ground at zero
+            pressure. y on the divider perfboard, which passes that level
+            through; n on PCB rev A, whose optocoupler inverts it. Logical 1
+            means no oil pressure on both.
 
     config VROD_DISCRETE_IGNITION_GPIO
         int "Ignition     — GPIO (-1 = lane not fitted)"

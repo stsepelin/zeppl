@@ -88,8 +88,10 @@ show("R25 power, bus shorted to ground, TX on", ((14.5 - 0.3) ** 2 / 150,) * 2, 
 show("TX cut-off time (longest legal pulse is 0.2 ms)", corners(lambda r, c, k: r * c * k * 1e3, r=tol(10e3, R), c=tol(100e-9, 0.15), k=(1, 1.1)), "ms", 0.5, 1.5)
 
 print("ANALOG")
-show("Fuel pin at full, 1.016 V", corners(lambda a, b: 1.016 * b / (a + b + 5.9), a=tol(100, R), b=tol(100, R)), "V")
-show("Fuel pin at extrapolated empty, 3.91 V", corners(lambda a, b: 3.91 * b / (a + b + 5.9), a=tol(100, R), b=tol(100, R)), "V", hi=3.1)
+# The powered sender's own impedance is unmeasured, so only the upper bound is
+# claimed: zero impedance. Real readings are lower and need calibration.
+show("Fuel pin upper bound at full, 1.016 V", corners(lambda a, b: 1.016 * b / (a + b), a=tol(100, R), b=tol(100, R)), "V")
+show("Fuel pin upper bound at extrapolated empty, 3.91 V", corners(lambda a, b: 3.91 * b / (a + b), a=tol(100, R), b=tol(100, R)), "V", hi=3.1)
 show("Fuel filter corner", corners(lambda c: 1 / (2 * math.pi * 50e3 * c), c=tol(330e-9, 0.15)), "Hz", 5, 20)
 show("Battery pin at 16 V", corners(lambda a, b: 16 * b / (a + b), a=tol(100, R), b=tol(12, R)), "V", hi=3.1)
 show("Battery pin at 24 V jump start", corners(lambda a, b: 24 * b / (a + b), a=tol(100, R), b=tol(12, R)), "V", hi=3.1)

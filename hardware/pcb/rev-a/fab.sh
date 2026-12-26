@@ -3,6 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 K=/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli
+# check_board.sh with a .dsn argument leaves an unrouted board under the same name.
+"$K" pcb drc zeppl-rev-a.kicad_pcb --schematic-parity --severity-error --exit-code-violations -o /dev/null >/dev/null 2>&1 ||
+	{ echo "board is unrouted, has DRC errors or does not match the schematic: run check_board.sh" >&2; exit 1; }
 rm -rf fab && mkdir -p fab/g
 "$K" pcb export gerbers zeppl-rev-a.kicad_pcb -o fab/g --layers F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.SilkS,B.SilkS,F.Mask,B.Mask,Edge.Cuts --subtract-soldermask >/dev/null 2>&1
 "$K" pcb export drill zeppl-rev-a.kicad_pcb -o fab/g/ --excellon-separate-th >/dev/null 2>&1

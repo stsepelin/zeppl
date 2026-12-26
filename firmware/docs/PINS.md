@@ -16,6 +16,7 @@ Update this table whenever a pin gets claimed.
 | 9–13 | I2S audio (codec + mics) | |
 | **14–19** | **SDIO link to the ESP32-C6** | **This is BLE/WiFi. Touching these kills the radio.** |
 | 23 | GT911 touch reset | |
+| 24, 25 | USB data lines | On the header too. 24 is still J1850 TX on the perfboard; rev A moves it to 50 |
 | 26 | LCD backlight PWM | |
 | 27 | LCD reset | |
 | 33 | LCD TE (display block) | |
@@ -98,7 +99,7 @@ no input. **24 and 25** are the display board's USB data lines. Source:
 
 ## Free on the header (Phase 3 discrete inputs, etc.)
 
-2, 3, 4, 5, 25, 28, 29, 31, 32, 34, 36, 49, 50, 51
+2, 3, 4, 5, 28, 29, 31, 32, 34, 36, 49, 50, 51
 (21 is GPS RX again when the NEO-6M module is fitted).
 
 **Removed from this pool:** GPIO 24 (J1850 TX, claimed above), and **30, 46, 47,

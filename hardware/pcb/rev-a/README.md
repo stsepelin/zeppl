@@ -60,7 +60,9 @@ copied out of KiCad libraries with their inheritance flattened.
   A 100k divider would cure that but would take this node's normal load off the
   bus and slow its falling edges, so it was kept. The bike's bus load is unmeasured.
   The limiter does not cover a shorted Q1 or Q2. Simulated against the old board
-  (`sim/j1850_tx.py`): pulse length at the bus differs by about 1 us in 64.
+  (`sim/j1850_tx.py`): the bus stretches a 64 us pulse by 4 to 10 us, against 12 to
+  20 us on the perfboard, whose big IRLZ44N turns off slowly. Closer to nominal,
+  but not identical to what the bike has accepted.
   `VERIFY:` bus levels and frame acceptance on the bench before the bike.
 - **Oil switch gets 14 mA** through R506, so a damp or oxidised contact still
   reads. Software should check that oil reads 1 at key-on with the engine off.
