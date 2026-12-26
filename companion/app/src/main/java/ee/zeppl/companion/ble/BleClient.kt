@@ -209,6 +209,15 @@ class BleClient(
                 else DtcState.apply(r)
                 return
             }
+            if (value.isNotEmpty() && value[0] == LinkTestCodec.RESULT_TYPE) {
+                val r = LinkTestCodec.decode(value)
+                if (r == null) Log.w(TAG, "dropping unparseable link test result, ${value.size} bytes")
+                else {
+                    Log.i(TAG, "link test: $r, ${r.bytesPerSecond} B/s, lost ${r.lost}")
+                    LinkTestState.apply(r)
+                }
+                return
+            }
             // Raw-sniff frame (guided capture); recorded only while a capture is active.
             if (value.isNotEmpty() && value[0] == RawFrameCodec.TYPE) {
                 val f = RawFrameCodec.decode(value)

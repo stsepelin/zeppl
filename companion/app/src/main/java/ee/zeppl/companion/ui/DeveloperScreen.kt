@@ -96,6 +96,8 @@ fun DeveloperScreen(onExit: () -> Unit, onOpenCapture: () -> Unit = {}) {
             }
         }
 
+        LinkTestCard()
+
         SectionCard(title = "Live telemetry (raw)") {
             InfoRow("speed_raw", TelemetryState.speedRaw?.toString() ?: DASH)
             InfoRow("speed_mph", TelemetryState.speedMph?.toString() ?: DASH)

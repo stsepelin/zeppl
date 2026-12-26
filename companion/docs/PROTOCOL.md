@@ -52,6 +52,7 @@ so the receiver never sees padded/undelimited bytes:
 | `0x06` | CALL_ACTIVE | in-call state |
 | `0x07` | CALL_END | call ended |
 | `0x08` | LOCATION | phone GPS fix (lat/lon/speed/heading); `HEADING_UNKNOWN = 0xFFFF` for a stationary/unknown bearing |
+| `0x0A` | LINK_TEST | op (u8: 1 start, 2 data, 3 end) + filler on data; Developer-screen speed test |
 
 ## Cluster → phone (TX characteristic)
 
@@ -81,6 +82,11 @@ bytes (header + payload + CRC). Streamed by the cluster's capture build
 capture; decoded by `ble/RawFrameCodec` (mirrors the firmware
 `raw_sniff_encode`). High-rate — a capture-mode concern, not the normal stream.
 See [`../../docs/multi-vrod-adaptive-layer.md`](../../docs/multi-vrod-adaptive-layer.md).
+
+**Link-test result** — `type = 0x42`, payload = `u16 packets` + `u32 bytes` +
+`u32 elapsed_ms`, sent once after LINK_TEST `end`. Counted on the cluster, so it
+covers the whole path; `bytes` excludes the first packet, which only starts the
+clock. Mirrors `firmware/main/connectivity/phone/link_test.h`.
 
 ## Calibration collectors
 

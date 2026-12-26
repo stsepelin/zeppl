@@ -14,6 +14,7 @@ idf_component_register(
         connectivity/phone/telemetry_codec.c
         connectivity/phone/telemetry_publisher.c
         connectivity/phone/raw_sniff_codec.c
+        connectivity/phone/link_test.c
         display/settings/settings.c
         display/settings/settings_store.c
         display/sound/sound.c
