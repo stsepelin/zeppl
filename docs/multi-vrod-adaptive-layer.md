@@ -85,10 +85,19 @@ must emit to keep the ECM/BCM happy. All bike-specific (§2 populates the 2009).
 ### L4 — discrete inputs
 
 **Universal hardware, per-bike wiring.** The six 12 V discrete lines share one
-divider design: **10 kΩ / 2.7 kΩ (+ optional 3.3 V zener), built ×6** — sized for
-the ~14.4 V charging rail, not the 12 V nameplate, because the P4 GPIOs are not
-5 V-tolerant (10 kΩ/4.7 kΩ gave 4.6 V @ 14.4 V, over the ~3.6 V max; 10 kΩ/2.7 kΩ
-gives 3.06 V @ 14.4 V) — all `measured`, `HARDWARE.md`.
+divider design: **10 kΩ / 2.7 kΩ, built ×6** — sized for the ~14.4 V charging
+rail, not the 12 V nameplate, because the P4 GPIOs are not 5 V-tolerant
+(10 kΩ/4.7 kΩ gave 4.6 V @ 14.4 V, over the ~3.6 V max; 10 kΩ/2.7 kΩ gives
+3.06 V @ 14.4 V) — all `measured`, `HARDWARE.md`. Ratio **measured at 0.2120,
+flat over 9–16 V** on the built board (2026-07-31).
+
+The **3.3 V zener that used to be listed here as optional is rejected** — at the
+~1 mA this divider delivers its knee sits below the P4's 2.475 V VIH, so a
+clamped lane never reads HIGH (`j1850_signal_board.md`, 2026-07-31). A
+replacement clamp is an open option, not a per-bike variable: **1N5819 to 3V3
+with Rb re-valued to 4.7 kΩ**, decided as a part on 2026-08-02 but not yet
+adopted. If it is adopted it changes the *universal* hardware for every bike,
+including the divider ratio — which is why it is flagged at this layer.
 
 **Polarity and IM-pin assignment are per-bike and must be measured — never
 hard-coded.** The 2009 data points (one profile's rows, not constants):

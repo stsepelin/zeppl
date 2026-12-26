@@ -29,16 +29,23 @@ Neither blocks this session, because almost everything rides on the J1850 bus
 - Immobiliser / security key-on handshake frames.
 - **TX step (3)**: emit keep-alives, DTC watch.
 
-**Blocked until the divider zeners arrive (Phase 3 discrete-wire taps):**
+**Blocked on the Phase 3 discrete-wire taps:**
 - Discrete **high beam** (pin 2), **neutral wire** (pin 10), **oil discrete**
-  (pin 9) — these need the 6× 10k/2.7k dividers + 3V3 clamps physically built.
-  Fold them into a later divider-board session (they only *confirm* what the
-  bus search above leaves open).
+  (pin 9) — these need the 6× 10k/2.7k dividers physically built. Fold them into
+  a later divider-board session (they only *confirm* what the bus search above
+  leaves open).
 
-> Note: the resistor dividers alone give ~3.06 V at 14.4 V (P4-safe); the 3V3
-> zener is a transient/over-voltage **clamp**, not strictly required to read a
-> clean bench signal. On a noisy running bike, do NOT tap 12V discretes into a
-> GPIO without the clamp — wait for the zeners. Bus capture needs none of this.
+> ⚠️ **Superseded — the "wait for the zeners" advice this note used to carry is
+> wrong and has been removed.** The 3V3 zener clamps were built and then
+> **rejected by measurement on 2026-07-31**: this divider delivers only ~1 mA,
+> and at 1 mA the knee sits at 2.2–2.6 V, below the P4's 2.475 V VIH, so a
+> clamped lane never reads a valid HIGH. The dividers alone give ~3.06 V at
+> 14.4 V and 3.39 V at 16 V (measured, ratio 0.2120 flat) — P4-safe on their
+> own. Overvoltage protection currently rests on the 10 kΩ series Ra plus the
+> P4's own input protection; whether a **1N5819 Schottky to 3V3 with Rb re-valued
+> to 4.7 kΩ** is added instead is open, see
+> [`../../../docs/schematics/j1850_signal_board.md`](../../../docs/schematics/j1850_signal_board.md).
+> Bus capture needs none of this.
 
 ## Hardware hookup (same for both parts)
 - Transceiver tapped to **J1850 pin 7** (data) + **pin 5** (ground) via the

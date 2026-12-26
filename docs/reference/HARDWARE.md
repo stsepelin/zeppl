@@ -102,10 +102,11 @@ Bike 12-pin                                                  │
        │                                    TVS1 ─► Mini560 ─►  │
        │                                    D4 ─► hdr 5V       │
        ├─ Ground ──► common GND                              │
-       ├─ Turn L/R, High beam, Neutral, Oil ──► dividers ──► GPIO
-       ├─ Fuel sender ──► P4 ADC pin                         │
-       ├─ VSS ──► P4 GPIO (pulse counter)                    │
-       └─ Ignition ──► voltage divider ──► P4 GPIO           │
+       ├─ Turn L/R, High beam, Neutral ──► dividers ──► GPIO │
+       ├─ Oil ──► PULL-UP + divider ──► GPIO  (see below)    │
+       ├─ Fuel sender ──► dedicated HIGH-Z front end ──► ADC │
+       ├─ VSS ──► NOT WIRED on this bike (pin 8 blanked)     │
+       └─ Ignition ──► lane retired: bus activity says ACC/ON│
                                                              │
 microSD (32GB) ◄── SDIO ── P4 ◄─────────────────────────────┘
   ├── OSM vector map data        ESP32-C6 co-processor (BLE radio only —
@@ -176,24 +177,93 @@ A stuck-high TX jams the bus dominant — the firmware TX watchdog is mandatory
 before this stage touches the bike. (TX watchdog + on-bike validation:
 [`../../firmware/docs/rides/stage4-tx-bench-log.md`](../../firmware/docs/rides/stage4-tx-bench-log.md).)
 
-### 12V discrete signal voltage divider (×6 — turn L/R, high beam, neutral, oil, ignition)
+### 12V discrete signal voltage divider (×6 lanes — turn L/R, high beam, neutral, oil, + one repurposed to fuel)
 
 ![12V discrete divider](../schematics/discrete_divider.svg)
 
 ```
 12V signal ──── 10kΩ ────┬──── ESP32-P4 GPIO input
                          │
-                       2.7kΩ   (optional: 3.3V zener in parallel,
-                         │      cathode up — belt-and-braces clamp)
+                       2.7kΩ
+                         │
                         GND
 ```
 
 Sized for the real electrical system, not the nameplate 12V: with the engine
 running the "12V" rails sit at ~14.4V charging voltage. An earlier 10kΩ/4.7kΩ
 divider gave **4.6V at 14.4V — above the P4's ~3.6V absolute maximum** (P4 GPIOs
-are not 5V tolerant). 10kΩ/2.7kΩ gives 2.55V at 12V and 3.06V at 14.4V — a clean
-logic high with margin. Per-line active-high/active-low polarity is a firmware
-flag (see ROADMAP Phase 3) — the divider hardware is identical ×6.
+are not 5V tolerant). 10kΩ/2.7kΩ gives 2.55V at 12V and 3.06V at 14.4V.
+Per-line active-high/active-low polarity is a firmware flag (see ROADMAP
+Phase 3) — five active discretes share the divider; fuel does not.
+
+> ⚠️ **"A clean logic high with margin" was an assumption about 12.0 V at the
+> input, and it does not survive contact with the motorcycle.** Measured at the
+> IM connector, ignition ON, engine stopped, 2026-09-12 — the case that matters,
+> because neutral, oil and hazards must all read correctly with the engine
+> stopped:
+>
+> | Lane | IM pin | Measured HIGH | × 0.2120 | vs VIH 2.475 V |
+> |---|---|---|---|---|
+> | high beam | 2 | 11.190 V | 2.372 V | **FAIL, −103 mV** |
+> | turn L | 3 | 11.995 V | 2.543 V | +68 mV |
+> | turn R | 4 | 11.901 V | 2.523 V | +48 mV |
+> | neutral | 10 | 11.380 V | 2.413 V | **FAIL, −62 mV** |
+>
+> The lanes sit **below battery**: high beam loses 0.71–0.81 V and neutral
+> 0.52–0.62 V upstream, against IM-1 at 11.90–12.00 V. The battery was weak that
+> day and a healthy one lifts all four over the line — which is the point, not an
+> excuse: the bare divider works on a good battery and mis-reads neutral and high
+> beam on a tired one.
+
+**Measured on the built board, 2026-07-31:** the ratio is **0.2120, flat over a
+9–16 V sweep** (1.91 / 2.54 / 2.97 / 3.39 V at 9 / 12 / 14 / 16 V), against a
+nominal 2.7/12.7 = 0.2126.
+
+> ⚠️ **The "optional 3.3V zener in parallel" that this section used to show is
+> REJECTED and has been removed from the drawing.** The parts are in spec, the
+> circuit is not: this divider delivers only ~1 mA, and at 1 mA a 3V3 zener's
+> knee sits at 2.2–2.6 V — **below the P4's 2.475 V VIH** — so a clamped lane
+> can never present a guaranteed logic HIGH. Confirmed by desoldering one on
+> 2026-07-31. Do not fit it. What (if anything) replaces it is an open choice
+> between leaving the divider bare and adding a **1N5819 Schottky to 3V3 with Rb
+> re-valued to 4.7k** — that diode was decided by bench measurement on
+> 2026-08-02. **The September 12 direction is B, pending owner acceptance:
+> add D_p/D_n, R_bleed and 3V3; re-value five Rb to 4.7 kΩ. Nothing is reworked yet.** It was gated on measuring the real HIGH
+> level at the IM connector; that measurement is in the box above and puts two of
+> four lanes below VIH with the bare divider. Both options, all figures and the
+> temperature envelope: [`../schematics/j1850_signal_board.md`](../schematics/j1850_signal_board.md)
+> and [`../schematics/discrete_divider_options.svg`](../schematics/discrete_divider_options.svg).
+
+#### The oil lane is not like the other five — it needs a pull-up
+
+**IM pin 9 is a bare switch to ground. The pull-up lived inside the stock
+cluster** (measured 2026-09-12: with the cluster unplugged and the engine
+running the line floats — 0.9–1.6 V of unanchored hash, unchanged by throttle —
+while the engine-off state is a hard 0.000 V; with a 9.822 kΩ pull-up fitted the
+same line reaches the full charging rail and stays there).
+
+    PROPOSED: Rpu = 4.7 kOhm from the signal board's row-1 +12 V rail to the
+              oil lane input. At 11.95 V of rail that puts the calculated node at 2.895 V,
+              420 mV above VIH, and draws 2.543 mA through the sensor switch.
+
+This is also the **second independent argument for the Schottky option**: with
+the bare 10k/2.7k divider the same pull-up would have to be **~300 Ω and draw
+~40 mA** through the oil pressure switch whenever the key is on and the engine
+is stopped.
+
+**Firmware: the oil lane is a mechanical switch and needs debounce.**
+
+#### The fuel lane does not use this divider at all
+
+The sixth lane is repurposed to the fuel sender (IM pin 11 → GPIO 22, ADC1), and
+**this divider is the wrong front end for it**. The sender is an **active
+module**, not a rheostat. **Correction 2026-09-13:** the restored source records
+~5.9 kΩ unpowered at two tank levels, lead reversal only at ~1/8, not full.
+Powered source impedance is not measured; the previous kilohms claim confused
+it with off-state resistance. `VERIFY:` loading/error budget; do not connect
+the 12.7 kΩ discrete lane. Fuel needs a
+high-impedance divider or unity-gain buffer, an RC corner at ~10 Hz and a
+mandatory 3V3 clamp. Detail: [`../phases/phase3-cluster.md`](../phases/phase3-cluster.md) Stage 2.
 
 ## Proxy box design
 
@@ -204,9 +274,9 @@ flag (see ROADMAP Phase 3) — the divider hardware is identical ×6.
 │  ┌──────────────────────────────────────────────────┐        │
 │  │  DIY J1850 Transceiver (IRLZ44N + 2N2907A + 7.5V  │        │
 │  │  zener + resistors) ──► Pin 7 (J1850 data)         │        │
-│  │  6× voltage dividers (10kΩ + 2.7kΩ) for 2,3,4,6,9,10│       │
-│  │  (pin 6 also powers the board — lane G6 can only    │       │
-│  │   read "on". OPEN: see phases/phase3-cluster.md)    │       │
+│  │  5 discrete lanes: IM 2,3,4,9,10; fuel separate     │       │
+│  │  Built Rb 2.7k; proposed B Rb 4.7k + rail clamps  │       │
+│  │  Fuel connection reserved; front end not built    │       │
 │  │  Pins routed through screw terminals               │        │
 │  └──────────────────────────────────────────────────┘        │
 │  SCREW TERMINALS → P4 via dupont (dev) OR 12-pin conn (test)  │
@@ -246,17 +316,41 @@ moving-map screen) with regen commands: [`../screens/`](../screens/).
 
 ## Critical warnings
 
-- **Immobilizer:** IM simulation should prevent U1255. If TSSM security still
-  fails, use a Screamin' Eagle tuner or keep the stock IM wired in parallel.
+- **Immobilizer — MEASURED 2026-09-12, no lockout.** The motorcycle **starts and
+  runs with the stock IM unplugged** and shows no codes after reassembly. IM
+  simulation is sufficient; the Screamin' Eagle tuner and the keep-the-stock-IM
+  fallback are **not needed**. (`VERIFY:` no *active* lockout is proven; whether
+  a code was **stored** needs a scanner.)
 - **Weatherproofing:** conformal-coat the PCB; the P4's bonded glass is already
   waterproof on the display side; seal cable entries with PG7 glands; silicone
   wire (vibration + heat); the stock housing gives good water resistance.
 - **Legal (Estonia / EU):** a functioning speedometer is required for road use.
   Speed comes from the J1850 bus; run proxy + stock cluster during the testing
   period for redundancy.
-- **Power:** keyed +12V (pin 6) for ignition on/off; 470µF cap on the 5V rail to
-  absorb cranking spikes; the P4 boots in ~2 s — no graceful shutdown needed.
+- **Power:** keyed +12V (pin 6) for ignition on/off; `VERIFY:` the older 470µF 5V-cap proposal is unsized;
+  the BOM leaves that value unspecified. Measured at pin 6, engine idling, 2026-09-12:
+  **14.1–14.2 V mean with 1.63 Vpp of ripple at 222 Hz**, derived peaks ~15.0 V.
+  **Correction 2026-09-13:** TVS1 is after D2, not at the measured IM-6 node.
+  `MEASURE:` loaded post-D2 waveform; the upstream mean does not prove continuous
+  avalanche or short failure. **P6KE18A remains the prudent target, not a fitted
+  swap.** Its 25.2 V rated clamp is 4.8 V below MP1584's 30 V IC absolute maximum;
+  `VERIFY:` complete-module weakest-part ratings (BOM datasheet citations).
   Protected power chain: [`../../firmware/docs/reference/bike-power-injection.md`](../../firmware/docs/reference/bike-power-injection.md).
+- **"No graceful shutdown needed" — withdrawn.** Boot time says nothing about
+  shutdown safety. The board writes a ride log to microSD, and losing power
+  mid-write is the classic way to corrupt a filesystem. **Further correction
+  2026-09-13:** the proposed **~100 ms J1850 silence detector fails** on existing
+  ride logs (172/837/321 qualifying gaps in rides 1/2a/2b, largest 2.011 s).
+  `VERIFY:` reliable trigger and detection-plus-flush/close/unmount energy.
+  **C_HOLD ~1500 µF / 35 V, capacity preliminary**, after D2, is undersized for
+  that proposal: ideal 1 W hold-up to 6 V is 122 ms from 14.1 V, 80 ms from
+  11.95 V. No replacement detector is selected. **U_SUP and R_BLEED are both
+  adopted requirements**, not alternatives and not fitted rework; see
+  [`../schematics/bike-power-chain.bom.md`](../schematics/bike-power-chain.bom.md).
+- **VSS (pin 8) does not exist on this motorcycle.** The 3-pin sub-connector is
+  present but **blanked with a red plug and carries no wires** (inspected
+  2026-09-12). Speed comes from the J1850 bus (`speed_raw`, divisor 188); no
+  pulse input is needed or possible at this connector.
 
 ## Development environment
 

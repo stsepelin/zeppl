@@ -79,6 +79,10 @@ Phase 2 kickoff — the old drawing would jam the bus:
   GPIO node; 12V injected must clamp at ~7.5V.
 - The 6× discrete-signal dividers are 10kΩ/**2.7kΩ** (sized for 14.4V
   charging voltage, not nameplate 12V — see [`../reference/HARDWARE.md`](../reference/HARDWARE.md)).
+  Ratio **measured at 0.2120, flat over 9–16 V** (2026-07-31). The 3.3V zener
+  clamps that were fitted alongside them are **rejected and being removed** —
+  their knee at ~1 mA is below the P4's VIH; see
+  [`../schematics/j1850_signal_board.md`](../schematics/j1850_signal_board.md).
 
 ### Stage 2 — Passive sniff (bike + proxy box, stock cluster in place)
 
