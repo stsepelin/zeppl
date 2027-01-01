@@ -527,26 +527,29 @@ menu "V-Rod cluster"
             connects are silent.
 
     config VROD_MAP_SD
-        bool "Real map: vector tiles from microSD"
+        bool "Moving map"
         default n
         help
-            Ship the moving map for real: mount the microSD, load a packed ZMTA
-            archive (tools/maptiles/pack.py) from CONFIG_VROD_MAP_SD_PATH into
-            PSRAM, and scroll it from live phone GPS + bus data - no synthetic
-            route. A city/region archive is small enough (roads + water at z16 =
-            hundreds of KB to a few MB) to keep off flash and on the card.
+            Vector map scrolled from live GPS + bus data, with a compact gauge
+            below it. Chosen in the settings; the gauge is the default.
 
-            Boots to the gauge; double-tap toggles to the map. No-op if the card
-            or archive is missing.
+    config VROD_MAP_PHONE
+        bool "Map tiles from the phone"
+        depends on VROD_MAP_SD
+        default y
+        help
+            The companion app downloads the map and streams the tiles around the
+            rider over BLE; nothing is stored on the cluster. Turn off to read a
+            baked map from microSD instead (tools/maptiles).
 
     config VROD_MAP_SD_PATH
         string "microSD path to the ZMTA map archive"
-        depends on VROD_MAP_SD && !VROD_MAP_SD_CELLS
+        depends on VROD_MAP_SD && !VROD_MAP_PHONE && !VROD_MAP_SD_CELLS
         default "/sdcard/map.zmta"
 
     config VROD_MAP_SD_CELLS
         bool "Paged cell grid (whole continent) instead of one archive"
-        depends on VROD_MAP_SD
+        depends on VROD_MAP_SD && !VROD_MAP_PHONE
         default n
         help
             Page a GPS-driven grid of per-cell ZMTA archives off the card

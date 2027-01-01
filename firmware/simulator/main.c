@@ -386,7 +386,7 @@ static void sim_demo_map_frame(const vehicle_data_t *vd)
         tx = (s_demo_ts->min_tx + s_demo_ts->max_tx + 1) / 2.0;
         ty = (s_demo_ts->min_ty + s_demo_ts->max_ty + 1) / 2.0;
     }
-    screen_map_render(tx, ty, 340.0, heading);
+    screen_map_render(tx, ty, heading);
     screen_map_commit(vd, settings_store_current());
     screen_map_set_no_coverage(!map_tileset_covers(s_demo_ts, (uint32_t)tx, (uint32_t)ty));
 }
@@ -424,7 +424,7 @@ int main(void)
 
     // Map spike: VROD_MAP=<tiles_dir> renders the moving-map screen instead of
     // the gauge. VROD_MAP_CENTER="lat,lon" (default: tileset centre),
-    // VROD_MAP_PPT px/tile (default 256), VROD_MAP_SPEED mph. Honours VROD_SHOT.
+    // VROD_MAP_SPEED mph. Honours VROD_SHOT.
     const char *mapdir    = getenv("VROD_MAP");
     const char *mapzmta   = getenv("VROD_MAP_ZMTA");
     const char *mapstream = getenv("VROD_MAP_STREAM");  // like the on-device SD path
@@ -462,9 +462,8 @@ int main(void)
         } else {
             map_source_center(src, &ctx, &cty);
         }
-        double ppt   = getenv("VROD_MAP_PPT") ? atof(getenv("VROD_MAP_PPT")) : 256.0;
-        int    speed = getenv("VROD_MAP_SPEED") ? atoi(getenv("VROD_MAP_SPEED")) : 52;
-        fprintf(stderr, "map: z%d, center (%.3f,%.3f), ppt %.0f\n", zoom, ctx, cty, ppt);
+        int speed = getenv("VROD_MAP_SPEED") ? atoi(getenv("VROD_MAP_SPEED")) : 52;
+        fprintf(stderr, "map: z%d, center (%.3f,%.3f)\n", zoom, ctx, cty);
         map_source_set_center(src, ctx, cty, -1.0);  // page in the initial cell(s)
         lv_screen_load(screen_map_create(src, DISPLAY_W, DISPLAY_H));
 
@@ -513,7 +512,7 @@ int main(void)
                         head_up ? sim_bearing(lat_pt[i], lon_pt[i], lat_pt[j], lon_pt[j]) : -1.0;
                     vehicle_data_t vd = sim_map_vd((int)lrint(mph_pt[i]));
                     map_source_set_center(src, tx, ty, heading);
-                    screen_map_render(tx, ty, ppt, heading);
+                    screen_map_render(tx, ty, heading);
                     screen_map_commit(&vd, settings_store_current());
                     lv_timer_handler();
                     char path[1024];
@@ -539,7 +538,7 @@ int main(void)
                 double heading    = head_up ? sim_bearing(lat, lon, lat_pt[i1], lon_pt[i1]) : -1.0;
                 vehicle_data_t vd = sim_map_vd((int)lrint(mph_pt[i0]));
                 map_source_set_center(src, tx, ty, heading);
-                screen_map_render(tx, ty, ppt, heading);
+                screen_map_render(tx, ty, heading);
                 screen_map_commit(&vd, settings_store_current());
                 screen_map_set_no_coverage(!map_source_covers(src, (uint32_t)tx, (uint32_t)ty));
                 lv_timer_handler();
@@ -554,7 +553,7 @@ int main(void)
         while (1) {
             vehicle_data_t vd = sim_map_vd(speed);
             map_source_set_center(src, ctx, cty, -1.0);
-            screen_map_render(ctx, cty, ppt, -1.0);
+            screen_map_render(ctx, cty, -1.0);
             screen_map_commit(&vd, settings_store_current());
             screen_map_set_no_coverage(!map_source_covers(src, (uint32_t)ctx, (uint32_t)cty));
             lv_timer_handler();

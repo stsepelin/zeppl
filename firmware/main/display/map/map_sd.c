@@ -1,6 +1,7 @@
 #include "map_sd.h"
 #include "ble_peripheral.h"
 #include "gps_source.h"
+#include "map_phone.h"
 #include "map_source.h"
 #include "map_tile.h"
 #include "phone_data.h"
@@ -20,12 +21,11 @@
 
 static const char *TAG = "map_sd";
 
-#define MAP_SD_PPT          340.0
 #define MAP_SD_FRAME_MS     33  // ~30 fps: the fixed-point rotate + PPA leave headroom, and
 #define LOC_STALE_MS        5000
 #define GPS_MODULE_STALE_MS 3000  // module fix older than this -> fall back to the phone
 
-#if !CONFIG_VROD_MAP_SD_CELLS
+#if !CONFIG_VROD_MAP_PHONE && !CONFIG_VROD_MAP_SD_CELLS
 static map_tileset_t *s_ts;  // single-archive path only; the cell grid owns its own
 #endif
 static map_source_t *s_src;
@@ -36,7 +36,8 @@ static void anim_task(void *arg)
     (void)arg;
     uint32_t frame = 0;
     double   cx, cy;
-    map_source_center(s_src, &cx, &cy);  // hold here until a fix arrives
+    map_source_center(s_src, &cx, &cy);          // hold here until a fix arrives
+    bool placed = !map_source_is_remote(s_src);  // phone tiles: nowhere to be before a fix
 
     TickType_t wake = xTaskGetTickCount();
     for (;;) {
@@ -73,8 +74,14 @@ static void anim_task(void *arg)
             }
         }
 
-        map_source_set_center(s_src, cx, cy, heading);  // paged sources prefetch here
-        screen_map_render(cx, cy, MAP_SD_PPT, heading);
+        placed |= source != MAP_NAV_NONE;
+        if (placed) {
+            map_source_set_center(s_src, cx, cy, heading);  // paged sources prefetch here
+#if CONFIG_VROD_MAP_PHONE
+            map_phone_request(cx, cy, heading);
+#endif
+            screen_map_render(cx, cy, heading);
+        }
         bsp_display_lock(-1);
         screen_map_commit(&vd, settings_store_current());
         screen_map_set_no_coverage(!map_source_covers(s_src, (uint32_t)cx, (uint32_t)cy));
@@ -107,10 +114,19 @@ void map_sd_load(void)
 {
     if (s_src)
         return;  // already loaded (lazy + idempotent)
+#if !CONFIG_VROD_MAP_PHONE
     if (sd_mount() != ESP_OK)
         return;
+#endif
 
-#if CONFIG_VROD_MAP_SD_CELLS
+#if CONFIG_VROD_MAP_PHONE
+    s_src = map_phone_open();
+    if (!s_src) {
+        ESP_LOGE(TAG, "no memory for phone map tiles");
+        return;
+    }
+    ESP_LOGI(TAG, "map tiles from the phone, z%d", map_source_zoom(s_src));
+#elif CONFIG_VROD_MAP_SD_CELLS
     // GPS-paged cell grid: read <dir>/world.hdr and keep only the cells near the
     // rider open, so a whole continent lives on the card (map-worldwide-plan.md).
     s_src = map_source_open_cells(CONFIG_VROD_MAP_SD_DIR);

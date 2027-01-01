@@ -57,6 +57,7 @@ SCOPED=(
     '*/main/display/gps/nmea.c'
     '*/main/display/gps/gps_source.c'
     '*/main/display/map/map_cells.c'
+    '*/main/display/map/map_tile_msg.c'
     '*/main/engine/j1850/j1850_vpw.c'
     '*/main/engine/j1850/j1850_tx_logic.c'
     '*/main/engine/j1850/j1850_parse.c'

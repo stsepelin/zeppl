@@ -31,6 +31,8 @@ Background:
     `stage4-tx-bench-log.md`).
   - `docs/plans/map-worldwide-plan.md` — GPS-paged per-cell map tiles so a whole
     continent lives on the SD card with only the tiles near the rider resident.
+    The default is now `CONFIG_VROD_MAP_PHONE`: tiles come from the phone over BLE
+    (`display/map/map_phone.c`), and the card is not used for the map.
 
 This file is for *how to work in the firmware code*, not what we're
 working toward or why each decision is the way it is. Path references

@@ -1,5 +1,6 @@
 package ee.zeppl.companion.ble
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,7 +14,12 @@ object LinkTestState {
     var result: LinkTestCodec.Result? by mutableStateOf(null)
         private set
 
+    /** Uptime clock, so leaving the screen doesn't stop the timeout. */
+    var startedAtMs = 0L
+        private set
+
     fun run() {
+        startedAtMs = SystemClock.uptimeMillis()
         running = true
         timedOut = false
         result = null

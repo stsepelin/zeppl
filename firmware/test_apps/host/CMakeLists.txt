@@ -62,6 +62,7 @@ add_library(vrod_pure STATIC
     ${MAIN_DIR}/display/gps/nmea.c
     ${MAIN_DIR}/display/gps/gps_source.c
     ${MAIN_DIR}/display/map/map_cells.c
+    ${MAIN_DIR}/display/map/map_tile_msg.c
     external/freertos_stub/freertos_stub.c
     external/lvgl_tick_stub/lv_tick_stub.c
 )
@@ -158,6 +159,7 @@ add_unit_test(test_ble_visibility)
 add_unit_test(test_nmea)
 add_unit_test(test_gps_source)
 add_unit_test(test_map_cells)
+add_unit_test(test_map_tile_msg)
 
 # Widget cache-regression tests link against the LVGL stub.
 function(add_widget_test name)
@@ -177,6 +179,12 @@ add_executable(test_map_tile tests/test_map_tile.c tests/test_runner.c
 target_include_directories(test_map_tile PRIVATE ${MAIN_DIR}/display/map external/unity)
 target_link_libraries(test_map_tile PRIVATE unity m)
 add_test(NAME test_map_tile COMMAND test_map_tile)
+
+# Tiles received from the phone: allocates, so regression-only (not in the gate).
+add_executable(test_map_store tests/test_map_store.c tests/test_runner.c
+    ${MAIN_DIR}/display/map/map_store.c ${MAIN_DIR}/display/map/map_tile.c)
+target_link_libraries(test_map_store PRIVATE vrod_widgets unity)
+add_test(NAME test_map_store COMMAND test_map_store)
 
 # world.hdr manifest reader: also allocates, so regression-only (not in the gate).
 add_executable(test_map_world tests/test_map_world.c tests/test_runner.c

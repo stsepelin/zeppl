@@ -71,7 +71,7 @@ the map in the sim without baking anything:
 
 ```sh
 cd firmware/simulator && cmake -B build -S . && cmake --build build
-VROD_MAP_ZMTA=../main/assets/corridor.zmta VROD_MAP_PPT=340 \
+VROD_MAP_ZMTA=../main/assets/corridor.zmta \
   VROD_TRACK=../main/assets/track.txt ./build/vrod_sim   # animates the route
 ```
 

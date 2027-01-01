@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Two backing stores behind one interface (firmware/docs/plans/map-worldwide-plan.md):
+// Three backing stores behind one interface (firmware/docs/plans/map-worldwide-plan.md):
 //
 //   SINGLE - one map_tileset_t (flash-embedded demo blob, or one ZMTA streamed
 //            off SD). The whole index is resident; fine for a city/region.
@@ -15,11 +15,12 @@
 //            working set of open per-cell archives follows the rider so only the
 //            tiles near the current position cost RAM/FDs. This is the continent-
 //            scale path.
+//   STORE  - tiles the phone sends over BLE, kept around the rider (map_store.h).
 //
 // The render path (screen_map.c) only ever calls map_source_*, so it is agnostic
 // to which store is underneath.
 
-enum { SRC_SINGLE, SRC_CELLS };
+enum { SRC_SINGLE, SRC_CELLS, SRC_STORE };
 
 // 3x3 working set: the cell under the rider plus its 8 neighbours, so crossing a
 // cell border never blanks the leading edge (the neighbour is already open).
@@ -45,6 +46,9 @@ struct map_source {
     map_cell_t  center;
     bool        have_center;
     cell_slot_t slots[CELL_WINDOW];
+
+    // STORE
+    map_store_t *store;
 };
 
 map_source_t *map_source_from_tileset(map_tileset_t *ts, bool own)
@@ -57,6 +61,16 @@ map_source_t *map_source_from_tileset(map_tileset_t *ts, bool own)
     s->kind = SRC_SINGLE;
     s->ts   = ts;
     s->own  = own;
+    return s;
+}
+
+map_source_t *map_source_from_store(map_store_t *store)
+{
+    map_source_t *s = store ? calloc(1, sizeof(*s)) : NULL;
+    if (!s)
+        return NULL;
+    s->kind  = SRC_STORE;
+    s->store = store;
     return s;
 }
 
@@ -172,6 +186,8 @@ int map_source_zoom(const map_source_t *src)
 {
     if (!src)
         return 0;
+    if (src->kind == SRC_STORE)
+        return MAP_TILE_ZOOM;
     return src->kind == SRC_CELLS ? src->world.zoom : (src->ts ? src->ts->zoom : 0);
 }
 
@@ -179,6 +195,8 @@ bool map_source_covers(map_source_t *src, uint32_t tx, uint32_t ty)
 {
     if (!src)
         return false;
+    if (src->kind == SRC_STORE)
+        return map_store_has(src->store, tx, ty);
     if (src->kind == SRC_CELLS)
         return map_world_covers(&src->world, cell_at_tile(src, tx + 0.5, ty + 0.5));
     return src->ts && map_tileset_covers(src->ts, tx, ty);
@@ -207,11 +225,20 @@ void map_source_center(const map_source_t *src, double *tx, double *ty)
     *ty                     = (ts->min_ty + ts->max_ty + 1) / 2.0;
 }
 
-void map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty)
+bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty)
 {
     if (!src) {
         map_render_tile_data(dst, px, NULL);
-        return;
+        return true;
+    }
+
+    if (src->kind == SRC_STORE) {
+        map_tile_t tile;
+        bool       have = map_store_get(src->store, tx, ty, &tile);
+        map_render_tile_data(dst, px, have ? &tile : NULL);
+        if (have)
+            map_tile_free(&tile);
+        return have;
     }
 
     if (src->kind == SRC_CELLS) {
@@ -223,7 +250,7 @@ void map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t t
         } else {
             map_render_tile_data(dst, px, NULL);  // cell not resident / gap / off-area
         }
-        return;
+        return true;
     }
 
     if (src->ts->fp) {
@@ -237,6 +264,22 @@ void map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t t
     } else {
         map_render_tile(dst, px, src->ts, tx, ty);
     }
+    return true;
+}
+
+bool map_source_has_arrived(map_source_t *src, uint32_t tx, uint32_t ty)
+{
+    return src && src->kind == SRC_STORE && map_store_has(src->store, tx, ty);
+}
+
+uint32_t map_source_generation(map_source_t *src)
+{
+    return src && src->kind == SRC_STORE ? map_store_generation(src->store) : 0;
+}
+
+bool map_source_is_remote(const map_source_t *src)
+{
+    return src && src->kind == SRC_STORE;
 }
 
 void map_source_set_center(map_source_t *src, double tx, double ty, double heading_deg)

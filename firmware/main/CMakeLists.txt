@@ -108,12 +108,17 @@ if(CONFIG_VROD_MAP_SD)
         display/map/map_tile.c
         display/map/map_render.c
         display/map/map_source.c
+        display/map/map_store.c
+        display/map/map_tile_msg.c
         display/map/map_cells.c
         display/map/map_world.c
         display/screen_map.c)
 endif()
 if(CONFIG_VROD_MAP_SD)
     target_sources(${COMPONENT_LIB} PRIVATE display/map/map_sd.c)
+endif()
+if(CONFIG_VROD_MAP_PHONE)
+    target_sources(${COMPONENT_LIB} PRIVATE display/map/map_phone.c)
 endif()
 # Shared microSD mount, used by the ride log and the SD map (whichever is on).
 if(CONFIG_VROD_RIDE_LOG OR CONFIG_VROD_MAP_SD)

@@ -1,4 +1,5 @@
 #pragma once
+#include "map_store.h"
 #include "map_tile.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,6 +26,12 @@ map_source_t *map_source_from_tileset(map_tileset_t *ts, bool own);
 // bad. See firmware/docs/plans/map-worldwide-plan.md and tools/maptiles/world.py.
 map_source_t *map_source_open_cells(const char *dir);
 
+// Draw from the tiles the phone has sent so far. Borrows `store`.
+map_source_t *map_source_from_store(map_store_t *store);
+
+// True if tiles arrive over time, so there is no data to show before a position.
+bool map_source_is_remote(const map_source_t *src);
+
 // Zoom level of the tiles (all one zoom today).
 int map_source_zoom(const map_source_t *src);
 
@@ -38,8 +45,14 @@ void map_source_center(const map_source_t *src, double *tx, double *ty);
 
 // Rasterise tile (tx,ty) into `dst` (px*px RGB565), background-filled on a
 // gap/miss. Encapsulates in-memory (parsed in RAM) vs streaming (read off SD on
-// demand) so the tile cache in screen_map.c is backing-store agnostic.
-void map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty);
+// demand) so the tile cache in screen_map.c is backing-store agnostic. False if the
+// tile may still arrive; map_source_has_arrived says when to draw it again.
+bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty);
+
+bool map_source_has_arrived(map_source_t *src, uint32_t tx, uint32_t ty);
+
+// Changes whenever a tile arrives, so a still view knows to redraw.
+uint32_t map_source_generation(map_source_t *src);
 
 // Hint the current view centre (fractional tile) + heading so a paged source can
 // prefetch/evict cells ahead of the rider. No-op for a single tileset.

@@ -11,11 +11,13 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
-import android.os.SystemClock
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.ParcelUuid
+import android.os.SystemClock
 import android.util.Log
+import ee.zeppl.companion.map.MapTileCodec
+import ee.zeppl.companion.map.TileId
 import java.util.UUID
 
 /**
@@ -34,6 +36,7 @@ import java.util.UUID
  */
 class BleClient(
     private val appContext: Context,
+    private val onMapRequest: (List<TileId>) -> Unit,
     /**
      * Invoked on the binder thread (Android's default for GATT callbacks)
      * when a decoded cluster→phone command arrives. The caller is
@@ -52,6 +55,7 @@ class BleClient(
     // drained on onCharacteristicWrite. Matters for the ~20-chunk icon stream;
     // notif/media are single frames that pass straight through.
     private val writeQueue  = ArrayDeque<ByteArray>()
+    private val bulkQueue   = ArrayDeque<ByteArray>()   // sent only while writeQueue is empty
     private var writing     = false
     // Held between "services discovered, pairing kicked off" and "bond
     // completed" so we can finish TX subscription once the link is authenticated.
@@ -229,6 +233,12 @@ class BleClient(
                 else CaptureState.observe(f)
                 return
             }
+            if (value.isNotEmpty() && value[0] == MapTileCodec.REQUEST_TYPE) {
+                val ids = MapTileCodec.decodeRequest(value)
+                if (ids == null) Log.w(TAG, "dropping unparseable map request, ${value.size} bytes")
+                else onMapRequest(ids)
+                return
+            }
             val cmd = ClientProtocol.decode(value)
             if (cmd == null) {
                 Log.w(TAG, "dropping unparseable TX notify, ${value.size} bytes")
@@ -318,6 +328,12 @@ class BleClient(
         if (!writing) pump()
     }
 
+    @Synchronized
+    fun writeBulk(frames: List<ByteArray>) {
+        bulkQueue.addAll(frames)
+        if (!writing) pump()
+    }
+
     // Send the head of the queue if nothing is in flight. WRITE_NO_RESPONSE
     // matches the firmware characteristic flags and keeps us off the slow
     // request/response loop; completion still fires onCharacteristicWrite, which
@@ -328,13 +344,14 @@ class BleClient(
         if (writing) return
         val g = gatt
         val c = writeChar
-        if (g == null || c == null) { writeQueue.clear(); return }
-        val bytes = writeQueue.firstOrNull() ?: return
+        if (g == null || c == null) { clearWrites(); return }
+        val queue = if (writeQueue.isNotEmpty()) writeQueue else bulkQueue
+        val bytes = queue.firstOrNull() ?: return
         writing = true
         val rc = g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
         BleState.lastTx = bytes.joinToString(" ") { "%02X".format(it) }
         if (rc == android.bluetooth.BluetoothStatusCodes.SUCCESS) {
-            writeQueue.removeFirst()
+            queue.removeFirst()
         } else {
             // Transient congestion (often GATT busy): keep the frame, retry soon.
             Log.w(TAG, "writeCharacteristic rc=$rc")
@@ -352,6 +369,7 @@ class BleClient(
     @Synchronized
     private fun clearWrites() {
         writeQueue.clear()
+        bulkQueue.clear()
         writing = false
     }
 

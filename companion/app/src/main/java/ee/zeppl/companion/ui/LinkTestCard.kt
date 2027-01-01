@@ -1,5 +1,6 @@
 package ee.zeppl.companion.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +23,7 @@ private const val TIMEOUT_MS = 90_000L
 fun LinkTestCard() {
     LaunchedEffect(LinkTestState.running) {
         if (LinkTestState.running) {
-            delay(TIMEOUT_MS)
+            delay(LinkTestState.startedAtMs + TIMEOUT_MS - SystemClock.uptimeMillis())
             LinkTestState.timeout()
         }
     }
