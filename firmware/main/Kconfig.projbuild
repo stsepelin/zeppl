@@ -27,6 +27,154 @@ menu "V-Rod cluster"
             -1 compiles the tool out entirely. Bench only — never leave
             enabled in a bike build.
 
+    menu "Discrete inputs (12V lanes)"
+
+    config VROD_DISCRETE_INPUTS
+        bool "Read the six 12V discrete lanes (turn L/R, beam, neutral, oil, ignition)"
+        default n
+        help
+            Polls the six divider lanes on the signal board's P4 comb and logs
+            every change plus a 2 s all-lane snapshot. Diagnostic reader only —
+            it does NOT write vehicle_data. Polarity is per-bike and only two
+            lanes are measured so far, so nothing downstream consumes these
+            until the on-bike run settles them.
+
+            Each lane is a plain input with NO internal pull-up and NO internal
+            pull-down: the external 10k/2k7 divider is the only thing driving
+            the pin, and an internal pull would sit across the lower leg and
+            shift the level being measured.
+
+            No debounce and no filtering — raw bounce is diagnostic data, and
+            the flasher relay's edges are one of the things being measured. Both
+            the RAW pin level and the LOGICAL state (after the active-low
+            mapping) are logged, so the polarity setting can be verified from
+            the log instead of trusted.
+
+            With CONFIG_VROD_RIDE_LOG on, transitions also land in
+            /sdcard/ride_NNN.log on the same timestamp base as the J1850 frames,
+            so an on-bike run needs no laptop. Works with the ride log off too
+            (serial only). Compiled out entirely when n.
+
+    config VROD_DISCRETE_TURN_L_GPIO
+        int "Turn left    — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,12); IM connector pin 3 (Violet). -1 skips the lane
+            entirely — not polled, not logged.
+
+            CANDIDATE, wiggle test pending: see the confirmation table in
+            firmware/docs/PINS.md. Do NOT guess from the header silkscreen
+            order — confirm with CONFIG_VROD_PIN_WIGGLE_GPIO first.
+
+    config VROD_DISCRETE_TURN_L_ACTIVE_LOW
+        bool "Turn left    — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default n
+        help
+            Measured active-HIGH on this bike (2026-07-04). Polarity is per-bike
+            and must never be hard-coded — see docs/multi-vrod-adaptive-layer.md
+            section L4.
+
+    config VROD_DISCRETE_TURN_R_GPIO
+        int "Turn right   — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,14); IM connector pin 4 (Brown). -1 skips the lane.
+            CANDIDATE, wiggle test pending — see firmware/docs/PINS.md.
+
+    config VROD_DISCRETE_TURN_R_ACTIVE_LOW
+        bool "Turn right   — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default n
+        help
+            Measured active-HIGH on this bike (2026-07-04).
+
+    config VROD_DISCRETE_BEAM_GPIO
+        int "High beam    — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,16); IM connector pin 2 (White). -1 skips the lane.
+            CANDIDATE, wiggle test pending — see firmware/docs/PINS.md.
+
+    config VROD_DISCRETE_BEAM_ACTIVE_LOW
+        bool "High beam    — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default n
+        help
+            UNVERIFIED — polarity has not been measured on this bike. Measure
+            both states at the IM connector before trusting either setting.
+
+    config VROD_DISCRETE_NEUTRAL_GPIO
+        int "Neutral      — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,20); IM connector pin 10 (Tan). -1 skips the lane.
+            CANDIDATE, wiggle test pending — see firmware/docs/PINS.md.
+
+    config VROD_DISCRETE_NEUTRAL_ACTIVE_LOW
+        bool "Neutral      — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default y
+        help
+            Defaults to y because that is the MEASURED value: neutral is
+            active-LOW on this bike (measured 2026-07-24). Every other lane
+            defaults to n; this one does not, and the difference is deliberate.
+
+            See also the open MEASURE: item in
+            docs/schematics/j1850_signal_board.md about ground-switched lanes
+            floating once the stock cluster is unplugged.
+
+    config VROD_DISCRETE_OIL_GPIO
+        int "Oil pressure — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,22); IM connector pin 9 (GN/Y). -1 skips the lane.
+            CANDIDATE, wiggle test pending — see firmware/docs/PINS.md.
+
+    config VROD_DISCRETE_OIL_ACTIVE_LOW
+        bool "Oil pressure — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default n
+        help
+            Measured 2026-09-12: the switch pulls the line to ground at zero
+            pressure. y on the divider perfboard, which passes that level
+            through; n on PCB rev A, whose optocoupler inverts it. Logical 1
+            means no oil pressure on both.
+
+    config VROD_DISCRETE_IGNITION_GPIO
+        int "Ignition     — GPIO (-1 = lane not fitted)"
+        depends on VROD_DISCRETE_INPUTS
+        range -1 54
+        default -1
+        help
+            Comb hole (15,24); IM connector pin 6 (Grey). -1 skips the lane.
+            CANDIDATE, wiggle test pending — see firmware/docs/PINS.md.
+
+            NOTE: pin 6 is also the board's power feed (split point S2), so this
+            lane can only ever read "on" while the board is running. It is wired
+            for completeness; the options are open in
+            docs/phases/phase3-cluster.md.
+
+    config VROD_DISCRETE_IGNITION_ACTIVE_LOW
+        bool "Ignition     — active low"
+        depends on VROD_DISCRETE_INPUTS
+        default n
+        help
+            UNVERIFIED — not measured. See the pin-6 note above: this lane
+            cannot distinguish its two states while it also powers the board.
+
+    endmenu
+
     config VROD_GPS_UART
         bool "Read a NEO-6M/M8N GPS module on a UART"
         default n

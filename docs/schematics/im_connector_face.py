@@ -45,17 +45,17 @@ ax.text(15, 17.55, "Wire-entry side.  Top 1-6 left-to-right;  bottom row inverte
 WIRE = {
     1:("R/O","#d1242f","#f08c00"), 2:("White","#ffffff",None), 3:("Violet","#7a4fd0",None),
     4:("Brown","#7a4a1e",None),   5:("BK/GN","#1a1a1a","#2da44e"), 6:("Grey","#9aa0a6",None),
-    7:("LGN/V","#a6e07a","#7a4fd0"),8:("(sub)","#c9c2ac",None), 9:("GN/Y","#2da44e","#ffd33d"),
+    7:("LGN/V","#a6e07a","#7a4fd0"),8:("(blank)","#c9c2ac",None), 9:("GN/Y","#2da44e","#ffd33d"),
     10:("TN","#d8c39a",None),      11:("Y/W","#ffd33d","#ffffff"),12:("O/W","#f08c00","#ffffff"),
 }
 SIG = {
     1:"+12V const\nDO NOT USE", 2:"High\nbeam", 3:"Left\nturn", 4:"Right\nturn",
-    5:"Ground\n(GND)", 6:"+12V ign.\n-> POWER", 7:"J1850\nBUS", 8:"VSS\n(Phase 3)",
+    5:"Ground\n(GND)", 6:"+12V ign.\n-> POWER", 7:"J1850\nBUS", 8:"VSS\nNOT WIRED",
     9:"Oil\npress.", 10:"Neutral", 11:"Fuel\n(Phase 3)", 12:"Access.\n(opt.)",
 }
 RING = {
     1:"#999999", 2:"#2f8f4e", 3:"#2f8f4e", 4:"#2f8f4e", 5:"#3b6ea5", 6:"#cf4b2a",
-    7:"#7a5cff", 8:"#b08d3a", 9:"#2f8f4e", 10:"#2f8f4e", 11:"#b08d3a", 12:"#999999",
+    7:"#7a5cff", 8:"#999999", 9:"#2f8f4e", 10:"#2f8f4e", 11:"#b08d3a", 12:"#999999",
 }
 
 # connector housing
@@ -66,9 +66,11 @@ ax.add_patch(FancyBboxPatch((2.3, 6.0), 25.4, 8.0,
     boxstyle="round,pad=0.05,rounding_size=0.4",
     facecolor="#2b2b2d", edgecolor="#161617", lw=1.5, zorder=1.5))
 
-# keyway (approximate)
-ax.add_patch(Rectangle((13.8, 5.05), 2.4, 0.5, facecolor="#1c1c1e", edgecolor="#0d0d0e", lw=1, zorder=2))
-ax.text(15, 4.55, "keyway (approx — verify on housing)", ha="center", fontsize=7.5, color="#b0392b")
+# keyway (approximate) — on the TOP edge, i.e. the pin 1-6 side. Straddles the
+# housing outline the same way it used to straddle the bottom edge.
+ax.add_patch(Rectangle((13.8, 14.45), 2.4, 0.5, facecolor="#1c1c1e", edgecolor="#0d0d0e", lw=1, zorder=2))
+ax.text(15, 15.1, "keyway (approx — verify on housing)", ha="center", va="bottom",
+        fontsize=7.5, color="#b0392b")
 
 x0, dx = 4.3, 3.85
 y_top, y_bot = 11.6, 8.0

@@ -77,7 +77,7 @@ and PSRAM, but the BSP layer (display, touch, codec) is Waveshare-specific.
 
 ```sh
 # First-time IDF setup (one-off)
-git clone https://github.com/espressif/esp-idf.git -b v6.0.1 ~/esp/esp-idf
+git clone https://github.com/espressif/esp-idf.git -b v6.1.1 ~/esp/esp-idf
 cd ~/esp/esp-idf && ./install.sh esp32p4
 
 # In this repo, with IDF active:

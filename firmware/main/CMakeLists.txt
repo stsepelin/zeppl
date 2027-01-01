@@ -77,6 +77,7 @@ idf_component_register(
         display/sound
         engine/vehicle
         engine/j1850
+        engine/discrete
         engine/profile
         display/gps
         display
@@ -94,6 +95,7 @@ idf_component_register(
              espressif__esp_codec_dev bt spi_flash esp_adc
              esp_driver_rmt esp_driver_gptimer
              esp_driver_usb_serial_jtag  # USB frame injector (usb_inject.c)
+             esp_driver_uart  # GPS module and the ride-log serial dump
              fatfs esp_driver_sdmmc sdmmc  # ride-log SD sink (CONFIG_VROD_RIDE_LOG)
     LDFRAGMENTS linker.lf
 )
@@ -166,6 +168,13 @@ if(CONFIG_VROD_J1850_TOGGLE_ISR)
     target_sources(${COMPONENT_LIB} PRIVATE engine/j1850/j1850_edge.c)
 endif()
 
+# Six 12V discrete lanes (Phase 3): diagnostic reader for the signal board's
+# divider outputs. Independent of the J1850 blocks — it works with the ride log
+# on (SD) or off (serial only). Pin binding + polarity live only in Kconfig.
+if(CONFIG_VROD_DISCRETE_INPUTS)
+    target_sources(${COMPONENT_LIB} PRIVATE engine/discrete/discrete_inputs.c)
+endif()
+
 # Vehicle-data producer (Stage 3): pure decode table + the driver glue
 # that feeds the sniffer's decoded frames into vehicle_data.
 if(CONFIG_VROD_J1850)
@@ -221,21 +230,6 @@ endif()
 # simple form so the font .c files compile inside the main component.
 target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
 
-# LVGL's bundled AnimatedGIF decoder hard-caps width at 480 px. Our boot GIF
-# is 800×800; patch the constant up to 800 to match the panel width so
-# GIF_openRAM accepts the file. Idempotent — no-op once already patched.
-# Runs each configure so a clean managed_components fetch (CI, fresh clone)
-# re-applies it automatically.
-set(_ANIM_GIF_H "${CMAKE_SOURCE_DIR}/managed_components/lvgl__lvgl/src/libs/gif/AnimatedGIF.h")
-if(EXISTS "${_ANIM_GIF_H}")
-    file(READ "${_ANIM_GIF_H}" _content)
-    string(REPLACE "#define MAX_WIDTH 480" "#define MAX_WIDTH 800" _patched "${_content}")
-    if(NOT "${_patched}" STREQUAL "${_content}")
-        file(WRITE "${_ANIM_GIF_H}" "${_patched}")
-        message(STATUS "Patched AnimatedGIF MAX_WIDTH 480 -> 800")
-    endif()
-endif()
-
 # jbm_bold_26 / jbm_bold_33 have their `lv_font_t` struct definition
 # manually patched to drop `const` (search the .c files for the literal
 # "lv_font_t jbm_bold_" — no `const` qualifier on those lines). Without
@@ -267,4 +261,12 @@ endif()
 idf_component_get_property(LVGL_LIB lvgl__lvgl COMPONENT_LIB)
 target_compile_definitions(${LVGL_LIB} PUBLIC
     "LV_ATTRIBUTE_FAST_MEM=__attribute__((section(\".text.lvgl_fast\")))"
+)
+
+# esp_hosted reports the C6 firmware version without a request to the C6 only
+# through this internal header; the public call costs a 5 s timeout on old firmware.
+idf_component_get_property(HOSTED_DIR espressif__esp_hosted COMPONENT_DIR)
+target_include_directories(${COMPONENT_LIB} PRIVATE
+    "${HOSTED_DIR}/host/mcu/eh_host_mcu_transport/include"
+    "${HOSTED_DIR}/common/eh_common/include"
 )

@@ -36,7 +36,7 @@ fastener = "auto";      // auto (tier default) | heatset | captured_nut
 $fn = 128;              // $fn = circle facet count -> smooth round shell
 
 // ---- CONFIRMED / locked ----------------------------------------------------
-glass_od           = 115;   // measured cover-glass OD (== overall display face)
+glass_od           = 115.1; // measured display + rim OD (2026-12-25); nominal is 115
 glass_thickness    = 6;
 display_active_dia  = 87.6; // KEEP OPEN -- never covered
 pcb_w = 86; pcb_h = 65;     // PCB outline (smaller than the glass; fully backed by it)
@@ -63,7 +63,9 @@ fastener_r      = fastener=="auto" ? t_fastener(tier) : fastener;
 standoff_od     = t_standoff(tier);     // >= 8, chunky; wall-gusseted, never a thin stalk
 
 // ---- Fits ------------------------------------------------------------------
-glass_fit = 0.5;            // diametral clearance for the glass in its bore
+// First print (2026-09-12) used 0.5 and the display did not go in: a printed bore
+// comes out smaller than drawn. Confirm on calibration_base before a full print.
+glass_fit = 1.0;            // diametral clearance for the glass in its bore
 block_fit = 0.5;
 
 // ---- Fastening -------------------------------------------------------------
@@ -117,8 +119,8 @@ cable_exit_z     = 35;      // z-centre in the cavity (behind the standoffs, ahe
 // ============================================================================
 // Derived
 // ============================================================================
-glass_bore_dia = glass_od + glass_fit;              // 115.5
-wall_inner_r   = glass_bore_dia/2;                  // 57.75
+glass_bore_dia = glass_od + glass_fit;              // 116.1
+wall_inner_r   = glass_bore_dia/2;                  // 58.05
 main_outer_dia = glass_bore_dia + 2*wall;
 R_screw        = glass_od/2 + screw_boss_gap;       // screw axis radius (outside Ø115)
 ear_outer_r    = R_screw + screw_boss_od/2;

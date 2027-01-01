@@ -8,7 +8,7 @@
 # double the queue with no signal upside).
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
         exclude: '^(firmware/managed_components|firmware/components/waveshare__esp32_p4_wifi6_touch_lcd_xc|firmware/docs/waveshare-reference|firmware/main/display/fonts|firmware/test_apps/host/external)/'
@@ -30,7 +30,7 @@ repos:
     hooks:
       - id: clang-format-diff
         name: clang-format (changed regions)
-        entry: bash -c 'files=$(git diff --cached --name-only --diff-filter=ACM | grep -E "^firmware/(main|simulator|test_apps)/.*\.(c|h)$" | grep -v "^firmware/main/display/fonts/" || true); if [ -n "$files" ]; then git clang-format --style=file --extensions=c,h -- $files; fi'
+        entry: bash -c 'files=$(git diff --cached --name-only --diff-filter=ACM | grep -E "^firmware/(main|simulator|test_apps)/.*\.(c|h)$" | grep -vE "^firmware/(main/display/fonts|test_apps/host/external)/" || true); if [ -n "$files" ]; then git clang-format --style=file --extensions=c,h -- $files; fi'
         language: system
         pass_filenames: false
         stages: [pre-commit]

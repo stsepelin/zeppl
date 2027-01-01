@@ -2,6 +2,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "eh_common_fw_version.h"
+#include "eh_host_mcu_transport_init_event.h"
+#include "esp_hosted.h"
+#include "esp_hosted_bt_host_stack.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -510,6 +514,26 @@ void ble_peripheral_init(void)
     // NVS is already initialised by settings_store_init() in app_main —
     // NimBLE just needs it available before nimble_port_init runs, not a
     // dedicated init here. Caller is responsible for the ordering.
+    // Without the C6 the rest of the stack has nothing to talk to, but the gauge
+    // must still come up, so report and leave Bluetooth off.
+    int link = esp_hosted_connect_to_slave();
+    if (link != 0) {
+        ESP_LOGE(TAG, "C6 link rc=%d", link);
+        return;
+    }
+
+    // C6 firmware before 2.5.2 starts its controller by itself and never answers
+    // the start request: asking costs 5 s per retry and stalls boot for minutes.
+    uint32_t                       c6_fw  = eh_host_mcu_transport_get_fw_version();
+    esp_hosted_bt_host_stack_cfg_t hosted = ESP_HOSTED_BT_HOST_STACK_CONFIG_DEFAULT();
+    hosted.bring_up_controller            = c6_fw >= EH_VERSION_VAL(2, 5, 2);
+    hosted.controller_ready_timeout_ms    = 500;
+    esp_err_t err                         = esp_hosted_bt_host_stack_setup(&hosted);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "hosted BT setup: %s", esp_err_to_name(err));
+        return;
+    }
+
     int rc = nimble_port_init();
     if (rc != 0) { ESP_LOGE(TAG, "nimble_port_init rc=%d", rc); return; }
 

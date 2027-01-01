@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace  = "ee.zeppl.companion"
-    compileSdk = 36
+    // Compose 1.13 needs API 37.1 to compile. targetSdk stays at 36, which is
+    // what decides how Android treats the app.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "ee.zeppl.companion"

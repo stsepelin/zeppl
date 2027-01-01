@@ -23,7 +23,11 @@ typedef enum {
 
 typedef struct {
     ride_log_state_t state;
-    uint32_t         frames;    // frames written this session
+    uint32_t         session;    // recordings started since boot
+    uint32_t         frames;     // J1850 frames written this session
+    uint32_t         discretes;  // discrete-lane transitions written this session
+                                 // (kept separate: a turn signal at ~1.5 Hz would
+                                 //  otherwise swamp the frame count)
     uint32_t         dropped;   // frames dropped (buffer full)
     uint32_t         mb_used;   // card space used, MB
     uint32_t         mb_total;  // card capacity, MB (0 until first stat)
@@ -42,8 +46,14 @@ void ride_log_stop(void);
 void ride_log_toggle(void);
 
 // Enqueue one decoded frame for persistence. No-op unless RECORDING. Called
-// from the sniffer task; formats + buffers only, never touches the card.
+// from the sniffer task; formats + buffers only, never touches the card. Safe
+// to call at the same time as ride_log_discrete().
 void ride_log_frame(const j1850_frame_t *f);
+
+// One discrete-lane transition, same file and same timestamp base as the
+// frames, so bus events and lane events can be correlated without a laptop.
+// Same buffered low-priority path as ride_log_frame; no-op unless recording.
+void ride_log_discrete(const char *lane, int gpio, int raw, bool logical);
 
 // Snapshot the current state + counters for the bench indicator.
 void ride_log_get_stats(ride_log_stats_t *out);

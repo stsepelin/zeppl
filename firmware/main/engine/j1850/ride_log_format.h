@@ -1,5 +1,6 @@
 #pragma once
 #include "j1850_vpw.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,6 +19,15 @@
 // (excluding the NUL), snprintf-style: a value >= out_sz means it was
 // truncated. out is always NUL-terminated when out_sz > 0.
 int ride_log_format_line(const j1850_frame_t *f, uint64_t t_ms, char *out, size_t out_sz);
+
+// Format one discrete-lane transition. Distinct record type so it cannot be
+// confused with a frame line by any existing parser:
+//   <sec>.<ms> disc: <lane> gpio=<n> raw=<0|1> logical=<0|1>
+// Both raw and logical are emitted deliberately — it lets the per-lane
+// active-low setting be verified from the log instead of trusted. Same return
+// contract as ride_log_format_line.
+int ride_log_format_discrete(const char *lane, int gpio, int raw, bool logical, uint64_t t_ms,
+                             char *out, size_t out_sz);
 
 // Format a session header line ("# session boot=.. t=sec.ms"). The leading
 // '#' keeps it out of the frame regexes so report.py skips it. Same return

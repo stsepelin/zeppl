@@ -68,6 +68,21 @@ int ride_log_format_line(const j1850_frame_t *f, uint64_t t_ms, char *out, size_
     return pos;
 }
 
+int ride_log_format_discrete(const char *lane, int gpio, int raw, bool logical, uint64_t t_ms,
+                             char *out, size_t out_sz)
+{
+    int pos = 0;
+    if (out_sz == 0)
+        return 0;
+    // Distinct record type: "disc:" never matches the "j1850:" frame regexes in
+    // tools/j1850_capture.py / j1850_report.py, so adding it cannot corrupt an
+    // existing parse. Raw AND logical are both emitted so the active-low setting
+    // can be checked against the wire after the fact.
+    APPEND("%llu.%03llu disc: %s gpio=%d raw=%d logical=%d", (unsigned long long)(t_ms / 1000),
+           (unsigned long long)(t_ms % 1000), lane, gpio, raw ? 1 : 0, logical ? 1 : 0);
+    return pos;
+}
+
 int ride_log_format_header(uint32_t boot_id, uint64_t t_ms, char *out, size_t out_sz)
 {
     int pos = 0;

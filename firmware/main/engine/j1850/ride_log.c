@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "sd_mount.h"
@@ -28,7 +29,7 @@ static const char *TAG = "ridelog";
 
 // One VPW line worst case is ~150 chars; round up with room for the newline.
 #define RL_LINE_MAX 176
-// Byte ring between the sniffer task (producer) and the flush task. ~10 s of
+// Byte ring from the sniffer and discrete-lane tasks to the flush task. ~10 s of
 // dense traffic; whole lines are dropped (counted) rather than truncated when
 // it fills, so a stall never corrupts a line.
 #define STREAM_SZ 16384
@@ -40,6 +41,7 @@ typedef enum { CMD_NONE = 0, CMD_START, CMD_STOP } cmd_t;
 static volatile ride_log_state_t s_state = RIDE_LOG_UNINIT;
 static volatile cmd_t            s_cmd;
 static StreamBufferHandle_t      s_stream;
+static SemaphoreHandle_t         s_tx_lock;  // a stream buffer allows only one writer
 static FILE                     *s_file;
 
 static portMUX_TYPE     s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -48,6 +50,8 @@ static ride_log_stats_t s_stats;  // mirror read by the bench UI, guarded by s_m
 static void set_state(ride_log_state_t st)
 {
     portENTER_CRITICAL(&s_mux);
+    if (st == RIDE_LOG_RECORDING)
+        s_stats.session++;
     s_state       = st;
     s_stats.state = st;
     portEXIT_CRITICAL(&s_mux);
@@ -204,10 +208,13 @@ static void do_start(void)
         return;
     }
     s_file = fp;
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     xStreamBufferReset(s_stream);
+    xSemaphoreGive(s_tx_lock);
     portENTER_CRITICAL(&s_mux);
-    s_stats.frames  = 0;
-    s_stats.dropped = 0;
+    s_stats.frames    = 0;
+    s_stats.discretes = 0;
+    s_stats.dropped   = 0;
     portEXIT_CRITICAL(&s_mux);
 
     char   hdr[80];
@@ -275,8 +282,9 @@ static void flush_task(void *arg)
 
 void ride_log_init(void)
 {
-    s_stream = xStreamBufferCreate(STREAM_SZ, 1);
-    if (!s_stream) {
+    s_stream  = xStreamBufferCreate(STREAM_SZ, 1);
+    s_tx_lock = xSemaphoreCreateMutex();
+    if (!s_stream || !s_tx_lock) {
         ESP_LOGE(TAG, "stream buffer alloc failed - ride log disabled");
         set_state(RIDE_LOG_ERROR);
         return;
@@ -308,6 +316,33 @@ void ride_log_toggle(void)
     s_cmd = (s_state == RIDE_LOG_RECORDING) ? CMD_STOP : CMD_START;
 }
 
+// Queue one formatted line of n characters and bump its counter. The space
+// check and the send are one step under the lock, so a line is written whole or
+// dropped whole even when both producers log at once.
+static void enqueue_line(char *line, size_t cap, int n, uint32_t *counter)
+{
+    if (n <= 0)
+        return;
+    size_t len  = ((size_t)n < cap - 1) ? (size_t)n : cap - 1;
+    line[len++] = '\n';
+
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    bool recording = s_state == RIDE_LOG_RECORDING;
+    bool fits      = recording && xStreamBufferSpacesAvailable(s_stream) >= len;
+    if (fits)
+        xStreamBufferSend(s_stream, line, len, 0);
+    xSemaphoreGive(s_tx_lock);
+
+    if (!recording)
+        return;
+    portENTER_CRITICAL(&s_mux);
+    if (fits)
+        (*counter)++;
+    else
+        s_stats.dropped++;
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void ride_log_frame(const j1850_frame_t *f)
 {
     if (s_state != RIDE_LOG_RECORDING)
@@ -315,23 +350,18 @@ void ride_log_frame(const j1850_frame_t *f)
 
     char line[RL_LINE_MAX];
     int  n = ride_log_format_line(f, esp_timer_get_time() / 1000, line, sizeof(line));
-    if (n <= 0)
-        return;
-    size_t len  = ((size_t)n < sizeof(line) - 1) ? (size_t)n : sizeof(line) - 1;
-    line[len++] = '\n';
+    enqueue_line(line, sizeof(line), n, &s_stats.frames);
+}
 
-    // Drop the whole line if it won't fit, so a backed-up flush never writes a
-    // half line. Counted, non-fatal.
-    if (xStreamBufferSpacesAvailable(s_stream) < len) {
-        portENTER_CRITICAL(&s_mux);
-        s_stats.dropped++;
-        portEXIT_CRITICAL(&s_mux);
+void ride_log_discrete(const char *lane, int gpio, int raw, bool logical)
+{
+    if (s_state != RIDE_LOG_RECORDING)
         return;
-    }
-    xStreamBufferSend(s_stream, line, len, 0);
-    portENTER_CRITICAL(&s_mux);
-    s_stats.frames++;
-    portEXIT_CRITICAL(&s_mux);
+
+    char line[RL_LINE_MAX];
+    int  n = ride_log_format_discrete(lane, gpio, raw, logical, esp_timer_get_time() / 1000, line,
+                                      sizeof(line));
+    enqueue_line(line, sizeof(line), n, &s_stats.discretes);
 }
 
 void ride_log_get_stats(ride_log_stats_t *out)
