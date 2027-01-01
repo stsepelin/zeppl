@@ -51,9 +51,11 @@ so the receiver never sees padded/undelimited bytes:
 | `0x05` | ICON | app-icon bitmap: **48×48 RGB565, opaque** (`ICON_BYTES = 4608`), keyed by iconId; NOTIF then references the cached icon |
 | `0x06` | CALL_ACTIVE | in-call state |
 | `0x07` | CALL_END | call ended |
-| `0x08` | LOCATION | phone GPS fix (lat/lon/speed/heading); `HEADING_UNKNOWN = 0xFFFF` for a stationary/unknown bearing |
+| `0x08` | LOCATION | phone GPS fix: lat (i32, 1e-7 deg) + lon (i32) + heading (u16, 0.01 deg; `0xFFFF` = stationary/unknown) + speed (u16, cm/s; absent from older apps) |
 | `0x0A` | LINK_TEST | op (u8: 1 start, 2 data, 3 end) + filler on data; Developer-screen speed test |
 | `0x0B` | MAP_TILE | zoom (u8) + x (u32) + y (u32) + total (u16) + offset (u16) + up to 200 bytes of the tile; see [Map tiles](#map-tiles) |
+| `0x0C` | NAV_ROUTE | id (u8) + total (u16) + offset (u16) + x (u32) + y (u32) + n x (dx (i16) + dy (i16)); see [Navigation](#navigation) |
+| `0x0D` | NAV_GUIDANCE | state (u8) + maneuver (u8) + exit (u8) + route id (u8) + points passed (u16) + metres to the turn (u32) + metres left (u32) + seconds left (u32) + arrival (u16, minutes of the day) + street (u8 length + UTF-8) |
 
 ## Cluster → phone (TX characteristic)
 
@@ -103,8 +105,26 @@ skips what it can't get. Chunks wait in a second queue that only moves while
 nothing else is waiting: a call never queues behind the map.
 
 A tile is the `ZMT0` format of [`tools/maptiles`](../../tools/maptiles/README.md),
-at most 32 KB. Mirrors: `firmware/main/display/map/map_tile_msg.h`,
+at most 32 KB. Lines and areas reach up to 128 units past its 0-4096 square, so that
+a road along the border is whole on both sides. Mirrors: `firmware/main/display/map/map_tile_msg.h`,
 `map/MapTileCodec.kt`.
+
+## Navigation
+
+The phone finds the route and follows it; the cluster only draws what it is told.
+
+- **NAV_ROUTE** carries a line of up to 2048 points in chunks, in order. A point is
+  `tile * 4096 + position in the tile` at zoom 16, each chunk's first in full and the
+  rest as steps from the one before. A route too long for that goes out as the stretch
+  ahead, and the next stretch, under a new id, when less than 3 km of it is left.
+- **NAV_GUIDANCE** follows every position. It names the route it is about, and is
+  ignored for the line until that route is complete. State: 0 off, 1 on, 2 finding a new
+  route, 3 arrived. Without the phone the last guidance stays for 30 s.
+
+While the rider is on the route, LOCATION is the position moved onto it, with the
+route's direction as the heading.
+
+Mirrors: `firmware/main/display/map/nav_msg.h`, `nav/NavCodec.kt`.
 
 ## Calibration collectors
 

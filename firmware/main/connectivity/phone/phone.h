@@ -85,6 +85,7 @@ typedef struct {
     int32_t  lat_e7;      // latitude  * 1e7
     int32_t  lon_e7;      // longitude * 1e7
     uint16_t heading_cd;  // 0..35999, or 0xFFFF when stationary/unknown
+    uint16_t speed_cms;   // cm/s; 0 when the phone does not say
 } location_t;
 
 typedef enum {
@@ -125,6 +126,8 @@ typedef struct {
     int32_t  lat_e7;
     int32_t  lon_e7;
     uint16_t heading_cd;
+    uint16_t speed_cms;
+    uint32_t seq;     // counts fixes, to tell a new one from a repeat
     uint32_t age_ms;  // since the last fix was applied
 } phone_location_t;
 

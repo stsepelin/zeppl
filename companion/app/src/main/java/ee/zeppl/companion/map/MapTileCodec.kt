@@ -30,10 +30,12 @@ object MapTileCodec {
         return List(n) { TileId(b.getInt(5 + it * 8), b.getInt(9 + it * 8)) }
     }
 
-    fun encodeTile(id: TileId, tile: ByteArray): List<ByteArray> {
+    /** `maxFrame`: the longest write the link takes, for one that settled on a smaller MTU. */
+    fun encodeTile(id: TileId, tile: ByteArray, maxFrame: Int = HEADER + CHUNK): List<ByteArray> {
         require(tile.size in 1..MAX_TILE_BYTES)
-        return (tile.indices step CHUNK).map { offset ->
-            val len = minOf(CHUNK, tile.size - offset)
+        val chunk = (maxFrame - HEADER).coerceIn(1, CHUNK)
+        return (tile.indices step chunk).map { offset ->
+            val len = minOf(chunk, tile.size - offset)
             ByteBuffer.allocate(HEADER + len).order(ByteOrder.LITTLE_ENDIAN).apply {
                 put(CHUNK_TYPE)
                 putShort((HEADER - 3 + len).toShort())

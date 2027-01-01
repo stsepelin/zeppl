@@ -111,6 +111,27 @@ Internal-RAM levers (and their cost):
 
 ---
 
+## The moving map
+
+`screen_map.c` draws each frame from ready-made tile bitmaps, on core 1 and off the LVGL
+lock. Measured on the P4, January 2027, in a demo ride through a built-up area: 22 to 27
+frames a second, no frame over about 50 ms once moving.
+
+What that rests on:
+- **Smooth edges come from two places**: tiles are rasterised with them, and each frame
+  blends the four nearest tile pixels. Without the second, turning the map tears every
+  line.
+- **Flat blocks.** Most of a map is one colour, so each tile knows which of its 8x8
+  blocks are, and a frame fills those without reading them.
+- **Strips of 128 px.** With the map turned sideways every pixel of a row lies on another
+  cache line; a narrow strip finds them again on its next row.
+- **Hidden pixels are skipped**: outside the round panel, and under the turn banner.
+- **New tiles are drawn by a second task** on core 0, below LVGL. One takes about 110 ms
+  in a town, far too long for a frame. They are asked for 90 px before they come into
+  view.
+
+---
+
 ## How the dynamic widgets are built (the safe patterns)
 
 | Element | Pattern | Why |

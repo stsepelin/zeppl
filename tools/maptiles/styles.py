@@ -16,15 +16,17 @@ S_PRIMARY = 2    # primary
 S_MAJOR = 3      # motorway, trunk
 S_WATER = 10     # water fill
 S_BUILDING = 11  # building footprint fill
+S_GREEN = 12     # woods, grass and parks; so far only in tiles from the phone
 
 # style id -> (RGB, stroke width px at 256 px/tile). Width is ignored for fills.
 STYLE_TABLE = {
-    S_MINOR:    ((0x53, 0x57, 0x5E), 1),
-    S_MID:      ((0x7A, 0x80, 0x8A), 2),
+    S_MINOR:    ((0x5E, 0x64, 0x6E), 1),
+    S_MID:      ((0x8A, 0x91, 0x9D), 2),
     S_PRIMARY:  ((0xC9, 0xA2, 0x4B), 3),
     S_MAJOR:    ((0xE6, 0xB8, 0x4B), 4),
-    S_WATER:    ((0x1E, 0x33, 0x49), 0),
-    S_BUILDING: ((0x26, 0x28, 0x2F), 0),  # a touch above the dark base, blocks read subtly
+    S_WATER:    ((0x1B, 0x3A, 0x5C), 0),
+    S_BUILDING: ((0x22, 0x25, 0x2D), 0),  # a touch above the dark base, blocks read subtly
+    S_GREEN:    ((0x14, 0x24, 0x1A), 0),
 }
 
 BACKGROUND = (0x10, 0x11, 0x16)   # dark base, matches the cluster's dark theme

@@ -38,7 +38,7 @@ ee/zeppl/companion/
 - **`SpeedCalCollector` / `CalibrationSession` / `RideCollector`** — sample the
   telemetry stream (`speedRaw`, fuel ticks) to feed `cal/`.
 - **`LocationSender`** — forwards phone GPS fixes (`LOCATION` events) for the
-  map's dual-source position, and the last known one as soon as the link is up.
+  map's dual-source position, and a rough one as soon as the link is up.
 
 ### `map/` — the cluster's map tiles
 - **`MapTileSender`** — answers the cluster's tile requests (see
@@ -49,7 +49,27 @@ ee/zeppl/companion/
   200 MB on disk, so a road ridden once works without a signal. The server sees
   which map squares are asked for, never an exact position.
 - **`VectorTile` / `ClusterTiles`** — read a zoom-14 source tile and cut it into
-  the 16 zoom-16 tiles the cluster draws: roads and water only.
+  the 16 zoom-16 tiles the cluster draws: roads, water, woods, grass and buildings.
+
+### `nav/` — navigation
+- **`PhoneLocation`** — the one GPS listener, shared by the cluster link, the map screen
+  and the navigator.
+- **`Navigator`** — the state of a ride to a destination: finds the route, follows it,
+  asks for another when the rider leaves it. Outlives the map screen.
+- **`Router`** — motorcycle routes from FOSSGIS's public
+  [Valhalla](https://valhalla.openstreetmap.de) server. It gets the start and the
+  destination. It knows roads, not traffic.
+- **`PlaceSearch`** — addresses and places from [Photon](https://photon.komoot.io). It
+  gets what is typed and the position to about a kilometre.
+- **`RouteFollower` / `Announcer`** — pure: progress along a route, and what the voice
+  says when. **`Voice`** says it.
+- **`ClusterNavigation` / `NavCodec`** — the route and the next turn for the cluster, see
+  [PROTOCOL.md](PROTOCOL.md#navigation).
+- **`SharedPlace`** — places from `geo:` links and from Share in Google or Apple Maps.
+
+Both servers are free, run by volunteers and need no key; the map screen names them as
+their terms ask. **Demo ride**, next to Start in developer mode, rides a route without
+moving.
 
 ### `cal/` — pure, testable
 `SpeedCalibrator` (least-squares divisor solve) and `FuelEconomy` (mL/tick +
@@ -68,8 +88,8 @@ fixtures. See [CALIBRATION.md](CALIBRATION.md).
 Material 3 **Expressive** (spring `MotionScheme`), branded Zeppl dark theme
 mirroring the cluster palette (`ui/theme/`). Adaptive `NavigationSuiteScaffold`
 (bottom bar on phones, rail on tablets/folds) over a type-safe route NavHost,
-with a persistent connection-status strip. Four tabs: **Ride** (live telemetry
-dashboard), **Cluster** (link + bond management), **Settings** (relay
+with a persistent connection-status strip. Five tabs: **Ride** (live telemetry
+dashboard), **Map** (search, route and navigation, drawn by MapLibre), **Cluster** (link + bond management), **Settings** (relay
 allow-list + appearance + config write-back), **History** (trips + economy).
 Plus a **Developer** screen for the calibration wizards.
 

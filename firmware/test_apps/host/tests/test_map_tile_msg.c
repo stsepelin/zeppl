@@ -91,6 +91,23 @@ static void test_known_heading_looks_ahead(void)
     TEST_ASSERT_TRUE(out[0].ty < 200);
 }
 
+static void test_center_and_reach_match_the_plan(void)
+{
+    map_tile_id_t c = map_tile_request_center(100.5, 200.5, -1);
+    TEST_ASSERT_EQUAL_UINT32(100, c.tx);
+    TEST_ASSERT_EQUAL_UINT32(200, c.ty);
+    c = map_tile_request_center(100.5, 200.5, 90);
+    TEST_ASSERT_EQUAL_UINT32(102, c.tx);
+    TEST_ASSERT_EQUAL_UINT32(200, c.ty);
+    c = map_tile_request_center(0.5, 0.5, 0);
+    TEST_ASSERT_EQUAL_UINT32(0, c.ty);
+
+    c = (map_tile_id_t){100, 200};
+    TEST_ASSERT_TRUE(map_tile_in_reach(c, (map_tile_id_t){94, 206}));
+    TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){93, 200}));
+    TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){100, 207}));
+}
+
 static void test_everything_in_reach_is_eventually_here(void)
 {
     map_tile_id_t out[MAP_TILE_REQUEST_MAX];
@@ -123,6 +140,7 @@ void RunTests(void)
     RUN_TEST(test_request_bytes);
     RUN_TEST(test_nearest_missing_tiles_come_first);
     RUN_TEST(test_known_heading_looks_ahead);
+    RUN_TEST(test_center_and_reach_match_the_plan);
     RUN_TEST(test_everything_in_reach_is_eventually_here);
     RUN_TEST(test_world_edges_are_not_requested);
 }

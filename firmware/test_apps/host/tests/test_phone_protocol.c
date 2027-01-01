@@ -199,6 +199,23 @@ static void test_parse_location(void)
     TEST_ASSERT_EQUAL_UINT16(12345, evt.location.heading_cd);
 }
 
+static void test_parse_location_speed(void)
+{
+    uint8_t buf[16];
+    size_t  i = 0;
+    buf[i++]  = PHONE_EVT_LOCATION;
+    i += put_u16(buf + i, 12);
+    i += put_u32(buf + i, 1);
+    i += put_u32(buf + i, 2);
+    i += put_u16(buf + i, 9000);
+    i += put_u16(buf + i, 2778);  // 100 km/h
+
+    size_t        consumed = 0;
+    phone_event_t evt;
+    TEST_ASSERT_EQUAL_INT(PHONE_PARSE_OK, phone_protocol_parse(buf, i, &consumed, &evt));
+    TEST_ASSERT_EQUAL_UINT16(2778, evt.location.speed_cms);
+}
+
 static void test_parse_location_no_heading(void)
 {
     // payload 8 (no heading) parses; heading defaults to unknown. Negative
@@ -216,6 +233,7 @@ static void test_parse_location_no_heading(void)
     TEST_ASSERT_EQUAL_INT32(-374000000, evt.location.lat_e7);
     TEST_ASSERT_EQUAL_INT32(-56000000, evt.location.lon_e7);
     TEST_ASSERT_EQUAL_UINT16(0xFFFF, evt.location.heading_cd);
+    TEST_ASSERT_EQUAL_UINT16(0, evt.location.speed_cms);
 }
 
 static void test_parse_location_too_short_rejected(void)
@@ -699,6 +717,7 @@ void RunTests(void)
     RUN_TEST(test_parse_icon_too_short_rejected);
     RUN_TEST(test_parse_call_active_and_end);
     RUN_TEST(test_parse_location);
+    RUN_TEST(test_parse_location_speed);
     RUN_TEST(test_parse_location_no_heading);
     RUN_TEST(test_parse_location_too_short_rejected);
     RUN_TEST(test_parse_dtc);

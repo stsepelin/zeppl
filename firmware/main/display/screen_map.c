@@ -2,6 +2,10 @@
 #include "esp_heap_caps.h"
 
 #include "fuel_arc.h"
+#include "map_render.h"
+#include "map_style.h"
+#include "map_view.h"
+#include "nav_banner.h"
 #include "rpm_bar.h"
 #include "sprite_raster.h"
 #include "theme.h"
@@ -9,6 +13,7 @@
 #include "warning_lights.h"
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,18 +33,26 @@ LV_FONT_DECLARE(mdi_60);
 // horizontal RPM bar hugging the bottom bezel.
 #define SCR_W          800
 #define MAP_H          452  // chord y; smaller map, taller info section below
-#define MOVE_THRESH_PX 1.5  // skip a map redraw if the view shifted less
+#define MOVE_THRESH_PX 0.5  // skip a map redraw if the view shifted less
 // Tile-bitmap cache: each map tile is rasterised once at TILE_PX (= the view's
 // px-per-tile), then scrolling is just a blit of the cached tiles into the
 // canvas - no per-frame re-rasterise.
 #define TILE_PX 340
-#define CACHE_N 24  // >= visible tiles (~3x3) + margin for scroll-in
-// Heading-up samples the tiles straight into the canvas through the rotation. The
-// tiles are fetched for a square this big around the centre, so it must hold the
-// map region at every heading (its half-diagonal is ~460 px).
-#define VIEW_SZ 960
-#define GRID_N  (VIEW_SZ / TILE_PX + 2)  // most tiles that can touch VIEW_SZ on one axis
-_Static_assert(CACHE_N >= GRID_N * GRID_N, "a frame's tiles must all stay cached while it draws");
+// Bitmaps have an extra row and column, see map_render_tile_data.
+#define TILE_ROW (TILE_PX + 1)
+#define BLOCK_PX 8  // a power of two
+#define BLOCKS   ((TILE_PX + BLOCK_PX - 1) / BLOCK_PX)
+#define AHEAD_PX 90      // on the canvas; over two seconds at 130 km/h
+#define NOT_FLAT 0x0001  // no map colour
+#define CACHE_N  32      // the 17 a view can touch, and those around them
+// The rider sits low in the view when the heading is up, to see further ahead.
+#define RIDER_Y_AHEAD  330
+#define RIDER_Y_CENTER (MAP_H / 2)
+// The tiles are sampled straight into the canvas through the rotation and zoom.
+// GRID_N of them, in each direction, cover the furthest corner from the rider
+// (~518 px) at MAP_ZOOM_MIN and any heading. Only those the view really touches
+// are fetched, 17 at most, so a frame's tiles all stay cached while it draws.
+#define GRID_N 6
 
 static lv_obj_t     *s_canvas;
 static lv_obj_t     *s_warn;
@@ -62,73 +75,133 @@ static uint16_t *s_buf[2];
 static int       s_front;       // buffer the canvas currently shows
 static int       s_back_ready;  // buffer holding a fresh render, or -1
 
-static bool     s_have_last;
-static double   s_last_tx, s_last_ty, s_last_heading;
-static uint32_t s_last_generation;
-static double   s_render_heading;  // eased heading actually applied to the rotation
+static bool       s_have_last;
+static map_view_t s_last;
+static uint32_t   s_last_generation;
 
-// Tile-bitmap LRU. Each slot holds one rasterised tile at TILE_PX*TILE_PX;
-// buffers are allocated lazily in PSRAM as tiles are first seen.
-static uint16_t *s_cache_buf[CACHE_N];
-static uint32_t  s_cache_tx[CACHE_N], s_cache_ty[CACHE_N];
-static bool      s_cache_valid[CACHE_N];
-static bool      s_cache_waiting[CACHE_N];  // drawn blank; the tile may still arrive
-static uint32_t  s_cache_lru[CACHE_N];
-static uint32_t  s_lru_clock;
-static uint16_t *s_bg_tile;  // background-filled fallback when a tile alloc fails
+static const nav_point_t *s_route;  // borrowed
+static int                s_route_n, s_route_passed;
+static int16_t            s_edge[MAP_H];  // where each row of the round panel begins
+static int                s_covered;      // rows at the top that something opaque hides
+static float             *s_route_xy;     // NAV_ROUTE_MAX points on the canvas
 
-// Return the cached bitmap for tile (tx,ty), rasterising it on a miss (evicting
-// the least-recently-used slot). Only misses do CPU work; hits are free.
-static const uint16_t *cache_get(uint32_t tx, uint32_t ty)
+typedef struct {
+    uint16_t px[TILE_ROW * TILE_ROW];
+    uint16_t flat[BLOCKS][BLOCKS];  // the colour of each block, if it has just one
+} tile_bitmap_t;
+
+// Tile-bitmap LRU. Each slot holds one rasterised tile; buffers are allocated lazily in
+// PSRAM as tiles are first seen.
+//
+// Rasterising takes longer than a frame may, so where a second task can do it (see
+// screen_map_work) a new tile starts out WANTED and shows as background meanwhile, which
+// is rarely seen as tiles are wanted ahead of time. A WANTED slot is that task's alone:
+// this side neither draws from it nor gives it away.
+typedef enum {
+    SLOT_EMPTY,
+    SLOT_WANTED,
+    SLOT_BLANK,  // drawn, but without data: the tile may still arrive
+    SLOT_DRAWN,
+} slot_state_t;
+
+typedef struct {
+    tile_bitmap_t *bitmap;
+    uint32_t       tx, ty, lru;
+    _Atomic int    state;
+} slot_t;
+
+static slot_t         s_cache[CACHE_N];
+static uint32_t       s_lru_clock;
+static tile_bitmap_t *s_bg_tile;  // plain background
+static bool           s_have_worker;
+static atomic_uint    s_worked;  // tiles the worker has finished
+static unsigned       s_last_worked;
+static map_painter_t *s_painter, *s_tile_painter;
+
+static void find_flat(tile_bitmap_t *t)
 {
-    for (int i = 0; i < CACHE_N; i++) {
-        if (s_cache_valid[i] && s_cache_tx[i] == tx && s_cache_ty[i] == ty) {
-            s_cache_lru[i] = ++s_lru_clock;
-            if (s_cache_waiting[i] && map_source_has_arrived(s_src, tx, ty))
-                s_cache_waiting[i] =
-                    !map_source_render_tile(s_src, s_cache_buf[i], TILE_PX, tx, ty);
-            return s_cache_buf[i];
+    for (int by = 0; by < BLOCKS; by++) {
+        for (int bx = 0; bx < BLOCKS; bx++) {
+            // One pixel past the block too: its last ones blend with those.
+            int            x0 = bx * BLOCK_PX, y0 = by * BLOCK_PX;
+            int            x1    = x0 + BLOCK_PX < TILE_ROW ? x0 + BLOCK_PX : TILE_ROW - 1;
+            int            y1    = y0 + BLOCK_PX < TILE_ROW ? y0 + BLOCK_PX : TILE_ROW - 1;
+            const uint16_t color = t->px[y0 * TILE_ROW + x0];
+            bool           flat  = true;
+            for (int y = y0; y <= y1 && flat; y++)
+                for (int x = x0; x <= x1 && flat; x++)
+                    flat = t->px[y * TILE_ROW + x] == color;
+            t->flat[by][bx] = flat ? color : NOT_FLAT;
         }
     }
-    int victim = 0;
-    for (int i = 0; i < CACHE_N; i++) {
-        if (!s_cache_valid[i]) {
-            victim = i;
-            break;
-        }
-        if (s_cache_lru[i] < s_cache_lru[victim])
-            victim = i;
-    }
-    if (!s_cache_buf[victim]) {
-        s_cache_buf[victim] =
-            heap_caps_malloc((size_t)TILE_PX * TILE_PX * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
-        // PSRAM momentarily exhausted (e.g. the alloc burst when the first fix
-        // jumps the view into a fresh area): paint clean background here via the
-        // shared fallback tile (not a NULL write, not an uninitialised-scratch
-        // rainbow band) and retry next frame once memory frees.
-        if (!s_cache_buf[victim])
-            return s_bg_tile;
-    }
-    // The source hides in-memory vs streaming-off-SD; only a cache miss does the
-    // work (a read + rasterise), hits are pure blits.
-    s_cache_waiting[victim] = !map_source_render_tile(s_src, s_cache_buf[victim], TILE_PX, tx, ty);
-    s_cache_tx[victim]      = tx;
-    s_cache_ty[victim]      = ty;
-    s_cache_valid[victim]   = true;
-    s_cache_lru[victim]     = ++s_lru_clock;
-    return s_cache_buf[victim];
 }
 
-// Blit a TILE_PX*TILE_PX source into dst at (ox,oy), clipped to the canvas.
-static void blit_tile(uint16_t *dst, int dw, int dh, const uint16_t *src, int ox, int oy)
+static void render_slot(slot_t *s)
 {
-    int x0 = ox < 0 ? 0 : ox, x1 = ox + TILE_PX > dw ? dw : ox + TILE_PX;
-    int y0 = oy < 0 ? 0 : oy, y1 = oy + TILE_PX > dh ? dh : oy + TILE_PX;
-    if (x1 <= x0)
-        return;
-    for (int y = y0; y < y1; y++)
-        memcpy(&dst[y * dw + x0], &src[(y - oy) * TILE_PX + (x0 - ox)],
-               (size_t)(x1 - x0) * sizeof(uint16_t));
+    bool have = map_source_render_tile(s_src, s_tile_painter, s->bitmap->px, TILE_PX, s->tx, s->ty);
+    find_flat(s->bitmap);
+    atomic_store(&s->state, have ? SLOT_DRAWN : SLOT_BLANK);
+}
+
+static void want(slot_t *s)
+{
+    atomic_store(&s->state, SLOT_WANTED);
+    if (!s_have_worker)
+        render_slot(s);
+}
+
+bool screen_map_work(void)
+{
+    slot_t *next = NULL;
+    for (int i = 0; i < CACHE_N; i++)
+        if (atomic_load(&s_cache[i].state) == SLOT_WANTED && (!next || s_cache[i].lru < next->lru))
+            next = &s_cache[i];
+    if (!next)
+        return false;
+    render_slot(next);
+    atomic_fetch_add(&s_worked, 1);
+    return true;
+}
+
+void screen_map_set_worker(void)
+{
+    s_have_worker = true;
+}
+
+// The bitmap for tile (tx,ty), or background until it has been rasterised. Evicts the
+// least recently used slot on a miss, but none used after `keep`.
+static const tile_bitmap_t *cache_get(uint32_t tx, uint32_t ty, uint32_t keep)
+{
+    slot_t *victim = NULL;
+    for (int i = 0; i < CACHE_N; i++) {
+        slot_t *s     = &s_cache[i];
+        int     state = atomic_load(&s->state);
+        if (state != SLOT_EMPTY && s->tx == tx && s->ty == ty) {
+            if (state == SLOT_BLANK && map_source_has_arrived(s_src, tx, ty))
+                want(s);
+            state = atomic_load(&s->state);
+            if (state != SLOT_WANTED)
+                s->lru = ++s_lru_clock;
+            return state == SLOT_WANTED ? s_bg_tile : s->bitmap;
+        }
+        if (state == SLOT_EMPTY)
+            victim = victim && atomic_load(&victim->state) == SLOT_EMPTY ? victim : s;
+        else if (state != SLOT_WANTED &&
+                 (!victim || (atomic_load(&victim->state) != SLOT_EMPTY && s->lru < victim->lru)))
+            victim = s;
+    }
+    if (!victim || (atomic_load(&victim->state) != SLOT_EMPTY && victim->lru > keep))
+        return s_bg_tile;
+    if (!victim->bitmap) {
+        victim->bitmap = heap_caps_malloc(sizeof(tile_bitmap_t), MALLOC_CAP_SPIRAM);
+        if (!victim->bitmap)
+            return s_bg_tile;  // PSRAM momentarily exhausted: retry next frame
+    }
+    victim->tx  = tx;
+    victim->ty  = ty;
+    victim->lru = ++s_lru_clock;
+    want(victim);
+    return atomic_load(&victim->state) == SLOT_WANTED ? s_bg_tile : victim->bitmap;
 }
 
 // A stacked readout: dim caption on top, value below. Returns the value label.
@@ -286,32 +359,26 @@ lv_obj_t *screen_map_create(map_source_t *src, int w, int h)
         for (int p = 0; p < SCR_W * MAP_H; p++)
             s_buf[i][p] = 0x1082;  // MAP_BG565
     }
-    // Shared background tile: the fallback cache_get returns when a tile buffer
-    // can't be allocated, so a momentary PSRAM shortage paints background rather
-    // than uninitialised noise. Allocated once, read-only after.
     // Shared background tile the cache falls back to when a tile buffer can't be
     // allocated: a momentary PSRAM shortage then paints clean background rather
-    // than an uninitialised-scratch rainbow band or a NULL write. Tiles + the
-    // rotation scratch stay lazily allocated (only the ~16 visible tiles, not the
-    // full cache) so the map keeps a healthy PSRAM headroom to render in.
-    s_bg_tile = heap_caps_malloc((size_t)TILE_PX * TILE_PX * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
-    if (s_bg_tile)
-        for (int p = 0; p < TILE_PX * TILE_PX; p++)
-            s_bg_tile[p] = 0x1082;  // MAP_BG565
-    s_canvas = lv_canvas_create(scr);
+    // than an uninitialised-scratch rainbow band or a NULL write. Tiles stay
+    // lazily allocated, so the map keeps a healthy PSRAM headroom to render in.
+    s_painter      = map_painter_create();
+    s_tile_painter = map_painter_create();
+    s_bg_tile      = heap_caps_malloc(sizeof(tile_bitmap_t), MALLOC_CAP_SPIRAM);
+    if (s_bg_tile) {
+        map_render_tile_data(s_painter, s_bg_tile->px, TILE_PX, NULL);
+        find_flat(s_bg_tile);
+    }
+    for (int y = 0; y < MAP_H && y < SCR_W / 2; y++) {
+        float off = (float)(SCR_W / 2 - y);
+        int   x   = SCR_W / 2 - (int)sqrtf((float)(SCR_W / 2 * (SCR_W / 2)) - off * off) - 1;
+        s_edge[y] = (int16_t)(x > 0 ? x : 0);
+    }
+    s_route_xy = heap_caps_malloc(NAV_ROUTE_MAX * 2 * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_canvas   = lv_canvas_create(scr);
     lv_canvas_set_buffer(s_canvas, s_buf[s_front], SCR_W, MAP_H, LV_COLOR_FORMAT_RGB565);
     lv_obj_align(s_canvas, LV_ALIGN_TOP_MID, 0, 0);
-
-    // Rider position marker, at the map's vertical centre.
-    lv_obj_t *marker = lv_obj_create(scr);
-    lv_obj_remove_style_all(marker);
-    lv_obj_set_size(marker, 48, 48);
-    lv_obj_set_style_radius(marker, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(marker, lv_color_hex(VROD_ORANGE), 0);
-    lv_obj_set_style_bg_opa(marker, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(marker, lv_color_black(), 0);
-    lv_obj_set_style_border_width(marker, 5, 0);
-    lv_obj_align(marker, LV_ALIGN_TOP_MID, 0, MAP_H / 2 - 24);
 
     // Off-area overlay: shown when the rider's position falls outside the baked
     // tiles (e.g. another country), where the map would otherwise be blank.
@@ -354,6 +421,8 @@ lv_obj_t *screen_map_create(map_source_t *src, int w, int h)
     lv_obj_align(s_bt, LV_ALIGN_BOTTOM_MID, 170,
                  -63);  // mirrors the fuel pump icon (E end) on the F side
     lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);
+
+    nav_banner_create(scr, MAP_H);
 
     lv_obj_t *div = lv_obj_create(scr);
     lv_obj_remove_style_all(div);
@@ -416,165 +485,279 @@ lv_obj_t *screen_map_create(map_source_t *src, int w, int h)
     return scr;
 }
 
-// The tiles covering a w x h view centred on tile coordinate (cx, cy), and where
-// the first one lands in that view. Every slot gets a bitmap (real or all
-// background), so drawing them paints the whole view.
+// The tiles around the rider, fetched as the view touches them.
 typedef struct {
-    const uint16_t *tile[GRID_N][GRID_N];  // [row][column]
-    int             nx, ny;
-    int             ox, oy;  // view position of tile[0][0]; <= 0
+    const tile_bitmap_t *tile[GRID_N][GRID_N];  // [row][column]
+    int                  tx0, ty0;
 } tile_grid_t;
 
-static bool tile_grid_fetch(tile_grid_t *g, int w, int h, double cx, double cy)
+// How the map lands on the canvas: a point (x, y) cached-tile pixels from the rider
+// goes to (px + x * c + y * s, py - x * s + y * c).
+typedef struct {
+    float c, s;    // cos and sin of the heading, times the zoom
+    int   px, py;  // the rider on the canvas
+} transform_t;
+
+#define ROT_Q 16
+
+// A coordinate's step per output pixel, with what it takes to divide by it fast.
+typedef struct {
+    int32_t  by;
+    uint32_t inverse;  // 2^32 / |by|, rounded down
+} step_t;
+
+static step_t step_of(double by)
 {
-    int tx0 = (int)floor(cx - (w / 2.0) / TILE_PX), tx1 = (int)floor(cx + (w / 2.0) / TILE_PX);
-    int ty0 = (int)floor(cy - (h / 2.0) / TILE_PX), ty1 = (int)floor(cy + (h / 2.0) / TILE_PX);
-    g->nx = tx1 - tx0 + 1;
-    g->ny = ty1 - ty0 + 1;
-    g->ox = (int)lrint(w / 2.0 + ((double)tx0 - cx) * TILE_PX);
-    g->oy = (int)lrint(h / 2.0 + ((double)ty0 - cy) * TILE_PX);
-    for (int j = 0; j < g->ny; j++) {
-        for (int i = 0; i < g->nx; i++) {
-            g->tile[j][i] = cache_get((uint32_t)(tx0 + i), (uint32_t)(ty0 + j));
-            if (!g->tile[j][i])
-                return false;
+    int32_t  v   = (int32_t)lrint(by * (1 << ROT_Q));
+    uint32_t mag = (uint32_t)abs(v);
+    return (step_t){v, mag > 1 ? (uint32_t)((1ull << 32) / mag) : UINT32_MAX};
+}
+
+// How many steps from `pos` stay within a span of `size`: at least one, and never too
+// many, though rounding can make it one short of the most.
+static inline int32_t run_in(int32_t pos, step_t step, int32_t size)
+{
+    uint32_t room = (uint32_t)(step.by >= 0 ? size - 1 - pos : pos);
+    return (int32_t)(((uint64_t)room * step.inverse) >> 32) + 1;
+}
+
+#define SPREAD 0x07E0F81Fu  // RGB565 with room between the channels to multiply by 0..32
+
+static inline uint32_t spread(uint16_t p)
+{
+    return (p | ((uint32_t)p << 16)) & SPREAD;
+}
+
+static inline uint32_t mix(uint32_t a, uint32_t b, uint32_t k)
+{
+    return ((a * (32 - k) + b * k) >> 5) & SPREAD;
+}
+
+// The tile's colour at (u, v), Q16 px, between its four nearest pixels.
+static inline uint16_t sample(const uint16_t *px, int32_t u, int32_t v)
+{
+    const uint16_t *p = &px[(v >> ROT_Q) * TILE_ROW + (u >> ROT_Q)];
+    uint16_t        a = p[0], b = p[1], c = p[TILE_ROW], d = p[TILE_ROW + 1];
+    if (a == b && a == c && a == d)
+        return a;
+    uint32_t fx = ((uint32_t)u >> (ROT_Q - 5)) & 31, fy = ((uint32_t)v >> (ROT_Q - 5)) & 31;
+    uint32_t m = mix(mix(spread(a), spread(b), fx), mix(spread(c), spread(d), fx), fy);
+    return (uint16_t)(m | (m >> 16));
+}
+
+// `n` pixels of one tile. Most of a map is flat colour, so it goes block by block and
+// fills the flat ones without reading them.
+static void draw_run(uint16_t *out, const tile_bitmap_t *tile, int32_t u, int32_t v, step_t du,
+                     step_t dv, int32_t n)
+{
+    const int32_t size = BLOCK_PX << ROT_Q;
+    while (n > 0) {
+        int32_t k  = run_in(u & (size - 1), du, size);
+        int32_t kv = run_in(v & (size - 1), dv, size);
+        k          = kv < k ? kv : k;
+        k          = n < k ? n : k;
+        n -= k;
+        uint16_t flat = tile->flat[(v >> ROT_Q) / BLOCK_PX][(u >> ROT_Q) / BLOCK_PX];
+        if (flat != NOT_FLAT) {
+            u += k * du.by;
+            v += k * dv.by;
+            while (k-- > 0)
+                *out++ = flat;
+            continue;
+        }
+        for (; k > 0; k--) {
+            *out++ = sample(tile->px, u, v);
+            u += du.by;
+            v += dv.by;
+        }
+    }
+}
+
+// Draw the tiles around (cx, cy) through `t`, from row `top` down.
+//
+// Fixed-point (Q16): cos/sin are computed once, then each source coord advances
+// by a constant per output pixel, no per-pixel float. Reading the cached tiles
+// directly, instead of composing them into an upright buffer first, saves a whole
+// pass over PSRAM, which is what bounds the frame rate. So does going strip by
+// strip: with the map turned sideways every pixel of a row comes from another cache
+// line, and a strip is narrow enough for the next row to find them still there.
+#define STRIP_W 128
+static bool draw_tiles(uint16_t *dst, double cx, double cy, double heading_deg, double zoom,
+                       const transform_t *t, int top)
+{
+    tile_grid_t g = {.tx0 = (int)floor(cx) - GRID_N / 2 + (cx - floor(cx) >= 0.5),
+                     .ty0 = (int)floor(cy) - GRID_N / 2 + (cy - floor(cy) >= 0.5)};
+
+    const double  a  = heading_deg * M_PI / 180.0;
+    const step_t  ca = step_of(cos(a) / zoom), sa = step_of(sin(a) / zoom);
+    const int32_t half = 1 << (ROT_Q - 1);  // pixel centres lie at .5
+    // The rider, which the whole view hangs on, to 1/65536 px: it glides, not steps.
+    const int32_t cu   = (int32_t)lrint((cx - g.tx0) * TILE_PX * (1 << ROT_Q)) - half;
+    const int32_t cv   = (int32_t)lrint((cy - g.ty0) * TILE_PX * (1 << ROT_Q)) - half;
+    const int32_t size = TILE_PX << ROT_Q;
+    for (int strip = 0; strip < SCR_W; strip += STRIP_W) {
+        for (int y = top; y < MAP_H; y++) {
+            // Nothing outside the round panel can be seen.
+            int32_t x   = s_edge[y] > strip ? s_edge[y] : strip;
+            int32_t end = SCR_W - s_edge[y] < strip + STRIP_W ? SCR_W - s_edge[y] : strip + STRIP_W;
+            int32_t rx = x - t->px, ry = y - t->py;
+            int32_t u = cu + rx * ca.by - ry * sa.by + (ca.by - sa.by) / 2;  // in the grid, Q16 px
+            int32_t v = cv + rx * sa.by + ry * ca.by + (sa.by + ca.by) / 2;
+            uint16_t *out = &dst[y * SCR_W + x];
+            for (int32_t left = end - x; left > 0;) {
+                int32_t               col = u / size, row = v / size;
+                const tile_bitmap_t **src = &g.tile[row][col];
+                if (!*src) {
+                    *src = cache_get((uint32_t)(g.tx0 + col), (uint32_t)(g.ty0 + row), UINT32_MAX);
+                    if (!*src)
+                        return false;
+                }
+                int32_t tu = u - col * size, tv = v - row * size;
+                int32_t n = run_in(tu, ca, size), nv = run_in(tv, sa, size);
+                n = nv < n ? nv : n;
+                n = left < n ? left : n;
+                draw_run(out, *src, tu, tv, ca, sa, n);
+                u += n * ca.by;
+                v += n * sa.by;
+                out += n;
+                left -= n;
+            }
         }
     }
     return true;
 }
 
-// The rotated view must fit inside VIEW_SZ at every heading: rotate_tiles indexes
-// the grid unchecked. 2 px covers rounding and fixed-point drift.
-#define VIEW_MARGIN 2
-_Static_assert((SCR_W / 2) * (SCR_W / 2) + (MAP_H / 2) * (MAP_H / 2) <
-                   (VIEW_SZ / 2 - VIEW_MARGIN) * (VIEW_SZ / 2 - VIEW_MARGIN),
-               "VIEW_SZ too small for the rotated view");
+#define ROUTE_W        14
+#define ROUTE_CASING_W 22
+#define ROUTE_COLOR    MAP_RGB565(0x22, 0x99, 0xFF)  // VROD_BLUE_HIGH_BEAM
+#define ROUTE_CASING   MAP_RGB565(0x0B, 0x2E, 0x52)
+#define ROUTE_PASSED   MAP_RGB565(0x3A, 0x47, 0x57)
 
-#define ROT_Q 16
-
-// Pixels until a coordinate at `pos` inside a tile, moving `step` per pixel,
-// leaves that tile.
-static inline int32_t run_in_tile(int32_t pos, int32_t step)
+// The route where it lies on the canvas.
+static void place_route(double cx, double cy, const transform_t *t)
 {
-    if (step > 0)
-        return ((TILE_PX << ROT_Q) - 1 - pos) / step + 1;
-    if (step < 0)
-        return pos / -step + 1;
-    return SCR_W;
-}
-
-// Draw the tiles so `heading_deg` (0 = north, clockwise) points up: an
-// ahead-in-travel point lands above the marker. Nearest-neighbour.
-//
-// Fixed-point (Q16) rotozoom: cos/sin are computed once, then each source coord
-// advances by a constant per output pixel - integer add + shift, no per-pixel
-// float (the P4 has no double FPU). Reading the cached tiles directly, instead of
-// composing them into an upright buffer first, saves a whole pass over PSRAM,
-// which is what bounds the frame rate.
-static void rotate_tiles(uint16_t *dst, const tile_grid_t *g, double heading_deg)
-{
-    double        a   = heading_deg * M_PI / 180.0;
-    int32_t       ca  = (int32_t)lrint(cos(a) * (1 << ROT_Q));
-    int32_t       sa  = (int32_t)lrint(sin(a) * (1 << ROT_Q));
-    const int32_t dcx = SCR_W / 2, dcy = MAP_H / 2;
-    const int32_t bias = 1 << (ROT_Q - 1);  // +0.5 so the >>Q floor rounds to nearest
-    const int32_t cu   = ((VIEW_SZ / 2 - g->ox) << ROT_Q) + bias;
-    const int32_t cv   = ((VIEW_SZ / 2 - g->oy) << ROT_Q) + bias;
-    for (int y = 0; y < MAP_H; y++) {
-        int32_t   ry   = y - dcy;
-        int32_t   u    = cu - dcx * ca - ry * sa;  // position in the grid, Q16 px
-        int32_t   v    = cv - dcx * sa + ry * ca;
-        uint16_t *out  = &dst[y * SCR_W];
-        int32_t   left = SCR_W;
-        while (left > 0) {
-            int32_t         col = (u >> ROT_Q) / TILE_PX, row = (v >> ROT_Q) / TILE_PX;
-            const uint16_t *src = g->tile[row][col];
-            int32_t         tu  = u - ((col * TILE_PX) << ROT_Q);
-            int32_t         tv  = v - ((row * TILE_PX) << ROT_Q);
-            int32_t         n = run_in_tile(tu, ca), nv = run_in_tile(tv, sa);
-            if (nv < n)
-                n = nv;
-            if (n > left)
-                n = left;
-            u += n * ca;
-            v += n * sa;
-            left -= n;
-            for (; n > 0; n--) {
-                *out++ = src[(tv >> ROT_Q) * TILE_PX + (tu >> ROT_Q)];
-                tu += ca;
-                tv += sa;
-            }
-        }
+    const float   k  = (float)TILE_PX / MAP_TILE_EXTENT;
+    const int32_t ox = (int32_t)lrint(cx * MAP_TILE_EXTENT);
+    const int32_t oy = (int32_t)lrint(cy * MAP_TILE_EXTENT);
+    for (int i = 0; i < s_route_n; i++) {
+        float x = (float)(s_route[i].x - ox) * k, y = (float)(s_route[i].y - oy) * k;
+        s_route_xy[i * 2]     = (float)t->px + x * t->c + y * t->s;
+        s_route_xy[i * 2 + 1] = (float)t->py - x * t->s + y * t->c;
     }
 }
 
-// heading_deg < 0 keeps the map north-up (plain tile copies); >= 0 rotates
-// so the heading points up.
-bool screen_map_render(double center_tx, double center_ty, double heading_deg)
+static void draw_route(uint16_t *dst, int first, int last, uint16_t color, float width)
+{
+    if (last > first)
+        map_render_line(s_painter, dst, SCR_W, MAP_H, &s_route_xy[first * 2], last - first + 1,
+                        color, width);
+}
+
+// The rider: an arrowhead while the heading is known, else a disc.
+static void draw_rider(uint16_t *dst, const transform_t *t, bool heading_known)
+{
+    static const float X[] = {0, 21, 0, -21}, Y[] = {-27, 23, 12, 23};
+    static const float GROW[]  = {1.35f, 1.0f};
+    const uint16_t     color[] = {0x0000, MAP_RGB565(0xFF, 0x66, 0x00)};  // VROD_ORANGE
+    for (int pass = 0; pass < 2; pass++) {
+        if (!heading_known) {
+            map_render_line(s_painter, dst, SCR_W, MAP_H,
+                            (const float[]){(float)t->px, (float)t->py}, 1, color[pass],
+                            pass ? 38 : 48);
+            continue;
+        }
+        float x[4], y[4];
+        for (int i = 0; i < 4; i++) {
+            x[i] = (float)t->px + X[i] * GROW[pass];
+            y[i] = (float)t->py + 2 + (Y[i] - 2) * GROW[pass];
+        }
+        map_render_polygon(s_painter, dst, SCR_W, MAP_H, x, y, 4, color[pass]);
+    }
+}
+
+void screen_map_set_route(const nav_point_t *pt, int n, int passed)
+{
+    if (pt == s_route && n == s_route_n && passed == s_route_passed)
+        return;
+    s_route        = pt;
+    s_route_n      = n;
+    s_route_passed = passed;
+    s_have_last    = false;
+}
+
+void screen_map_set_covered(int rows)
+{
+    if (rows == s_covered)
+        return;
+    s_covered   = rows;
+    s_have_last = false;
+}
+
+static bool view_moved(const map_view_t *v)
+{
+    if (!s_have_last || (v->heading_deg < 0) != (s_last.heading_deg < 0))
+        return true;
+    double dpx  = hypot((v->tx - s_last.tx) * TILE_PX, (v->ty - s_last.ty) * TILE_PX);
+    double turn = fabs(remainder(v->heading_deg - s_last.heading_deg, 360.0));
+    return dpx * v->zoom >= MOVE_THRESH_PX || turn > 0.2 ||
+           fabs(v->zoom / s_last.zoom - 1.0) > 0.003;
+}
+
+// Ask for the tiles just beyond the view, where the map will move or turn to next.
+static void want_ahead(double cx, double cy, const transform_t *t, uint32_t keep)
+{
+    const float zoom2 = t->c * t->c + t->s * t->s;
+    for (int i = 0; i < 12; i++) {
+        // Points around the panel's edge, as seen from the rider, back onto the map.
+        float a = (float)i * (float)M_PI / 6, r = SCR_W / 2 + AHEAD_PX;
+        float x = SCR_W / 2 + r * sinf(a) - (float)t->px;
+        float y = SCR_W / 2 - r * cosf(a);
+        y       = (y > MAP_H + AHEAD_PX ? MAP_H + AHEAD_PX : y) - (float)t->py;
+        float u = (x * t->c - y * t->s) / zoom2 / TILE_PX,
+              v = (x * t->s + y * t->c) / zoom2 / TILE_PX;
+        cache_get((uint32_t)(cx + u), (uint32_t)(cy + v), keep);
+    }
+}
+
+bool screen_map_render(const map_view_t *v)
 {
     if (!s_buf[0])
         return false;
-
-    // Heading-up rotation eases toward the target so the map glides instead of
-    // snapping when the travel direction (which only updates at GPS/track
-    // samples) steps. Shortest-path angular low-pass; snapped on the first
-    // heading and when re-entering heading-up from north-up.
-    bool   north_up = heading_deg < 0;
-    double hdiff    = 0.0;  // shortest-path (target - eased), after easing
-    if (!north_up) {
-        if (!s_have_last || s_last_heading < 0) {
-            s_render_heading = heading_deg;
-        } else {
-            double d = heading_deg - s_render_heading;
-            while (d > 180.0)
-                d -= 360.0;
-            while (d < -180.0)
-                d += 360.0;
-            s_render_heading += 0.08 * d;  // finer per-frame step at ~30 FPS -> smoother glide
-            if (s_render_heading < 0.0)
-                s_render_heading += 360.0;
-            else if (s_render_heading >= 360.0)
-                s_render_heading -= 360.0;
-        }
-        hdiff = heading_deg - s_render_heading;
-        while (hdiff > 180.0)
-            hdiff -= 360.0;
-        while (hdiff < -180.0)
-            hdiff += 360.0;
-    }
-
     uint32_t generation = map_source_generation(s_src);
+    unsigned worked     = atomic_load(&s_worked);
+    if (!view_moved(v) && generation == s_last_generation && worked == s_last_worked)
+        return false;
 
-    // Skip only if the view is still, no tile has arrived, AND the eased heading has
-    // caught up.
-    bool heading_moving = !north_up && (!s_have_last || s_last_heading < 0 || fabs(hdiff) > 0.3);
-    if (s_have_last && !heading_moving && generation == s_last_generation) {
-        double dpx = hypot((center_tx - s_last_tx) * TILE_PX, (center_ty - s_last_ty) * TILE_PX);
-        if (dpx < MOVE_THRESH_PX)
-            return false;
-    }
-    int       back = 1 - s_front;
-    uint16_t *dst  = s_buf[back];
+    bool   heading_up = v->heading_deg >= 0;
+    double heading    = heading_up ? v->heading_deg : 0.0;
+    double zoom       = fmin(fmax(v->zoom, MAP_ZOOM_MIN), MAP_ZOOM_MAX);
+    double a          = heading * M_PI / 180.0;
 
-    tile_grid_t grid;
-    if (!tile_grid_fetch(&grid, north_up ? SCR_W : VIEW_SZ, north_up ? MAP_H : VIEW_SZ, center_tx,
-                         center_ty))
+    const transform_t t      = {.c  = (float)(cos(a) * zoom),
+                                .s  = (float)(sin(a) * zoom),
+                                .px = SCR_W / 2,
+                                .py = heading_up ? RIDER_Y_AHEAD : RIDER_Y_CENTER};
+    const uint32_t    before = s_lru_clock;
+    int               back   = 1 - s_front;
+    uint16_t         *dst    = s_buf[back];
+    if (!draw_tiles(dst, v->tx, v->ty, heading, zoom, &t, s_covered))
         return false;  // out of memory; keep the last frame and retry
-    if (north_up) {
-        for (int j = 0; j < grid.ny; j++)
-            for (int i = 0; i < grid.nx; i++)
-                blit_tile(dst, SCR_W, MAP_H, grid.tile[j][i], grid.ox + i * TILE_PX,
-                          grid.oy + j * TILE_PX);
-    } else {
-        rotate_tiles(dst, &grid, s_render_heading);
+    if (s_route_n > 1 && s_route_xy) {
+        int last = s_route_n - 1, now = s_route_passed > last ? last : s_route_passed;
+        place_route(v->tx, v->ty, &t);
+        draw_route(dst, 0, now, ROUTE_PASSED, ROUTE_W);
+        draw_route(dst, now, last, ROUTE_CASING, ROUTE_CASING_W);
+        draw_route(dst, now, last, ROUTE_COLOR, ROUTE_W);
     }
+    draw_rider(dst, &t, heading_up);
 
     s_back_ready      = back;
     s_have_last       = true;
-    s_last_tx         = center_tx;
-    s_last_ty         = center_ty;
-    s_last_heading    = heading_deg;
+    s_last            = *v;
     s_last_generation = generation;
+    s_last_worked     = worked;
+    if (s_have_worker)
+        want_ahead(v->tx, v->ty, &t, before);
     return true;
 }
 

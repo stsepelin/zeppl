@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -54,6 +55,10 @@ fun App() {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentDestination = backStackEntry?.destination
             val wideNav = LocalConfiguration.current.screenWidthDp >= 600
+
+            LaunchedEffect(MapRequest.text) {
+                if (MapRequest.text != null) navController.navigateTopLevel(Map)
+            }
 
             val destinations = TOP_LEVEL_DESTINATIONS +
                 if (AppPrefs.developerMode) listOf(DEV_DESTINATION) else emptyList()
@@ -92,6 +97,7 @@ private fun MainContent(navController: NavHostController, modifier: Modifier = M
         composable<Ride> {
             RideScreen(onSetUpLink = { navController.navigateTopLevel(Cluster) })
         }
+        composable<Map> { MapScreen() }
         composable<Cluster> {
             ClusterScreen(
                 onPickCluster = { navController.navigate(Scan) },

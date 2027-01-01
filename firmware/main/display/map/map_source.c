@@ -1,6 +1,5 @@
 #include "map_source.h"
 #include "map_cells.h"
-#include "map_render.h"
 #include "map_world.h"
 
 #include <stdio.h>
@@ -225,17 +224,18 @@ void map_source_center(const map_source_t *src, double *tx, double *ty)
     *ty                     = (ts->min_ty + ts->max_ty + 1) / 2.0;
 }
 
-bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty)
+bool map_source_render_tile(map_source_t *src, map_painter_t *painter, uint16_t *dst, int px,
+                            uint32_t tx, uint32_t ty)
 {
     if (!src) {
-        map_render_tile_data(dst, px, NULL);
+        map_render_tile_data(painter, dst, px, NULL);
         return true;
     }
 
     if (src->kind == SRC_STORE) {
         map_tile_t tile;
         bool       have = map_store_get(src->store, tx, ty, &tile);
-        map_render_tile_data(dst, px, have ? &tile : NULL);
+        map_render_tile_data(painter, dst, px, have ? &tile : NULL);
         if (have)
             map_tile_free(&tile);
         return have;
@@ -245,10 +245,10 @@ bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t t
         cell_slot_t *slot = find_slot(src, cell_at_tile(src, tx + 0.5, ty + 0.5));
         map_tile_t   tile;
         if (slot && slot->ts && map_tileset_read_tile(slot->ts, tx, ty, &tile)) {
-            map_render_tile_data(dst, px, &tile);
+            map_render_tile_data(painter, dst, px, &tile);
             map_tile_free(&tile);
         } else {
-            map_render_tile_data(dst, px, NULL);  // cell not resident / gap / off-area
+            map_render_tile_data(painter, dst, px, NULL);  // cell not resident / gap / off-area
         }
         return true;
     }
@@ -256,13 +256,13 @@ bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t t
     if (src->ts->fp) {
         map_tile_t tile;
         if (map_tileset_read_tile(src->ts, tx, ty, &tile)) {
-            map_render_tile_data(dst, px, &tile);
+            map_render_tile_data(painter, dst, px, &tile);
             map_tile_free(&tile);
         } else {
-            map_render_tile_data(dst, px, NULL);
+            map_render_tile_data(painter, dst, px, NULL);
         }
     } else {
-        map_render_tile(dst, px, src->ts, tx, ty);
+        map_render_tile(painter, dst, px, src->ts, tx, ty);
     }
     return true;
 }

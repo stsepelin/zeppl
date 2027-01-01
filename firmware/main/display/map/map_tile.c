@@ -56,8 +56,8 @@ static bool parse_into(const uint8_t *data, size_t len, map_tile_t *out, bool co
         feats[i].style = style;
         feats[i].npts  = npts;
         // off is 4-aligned (16 header + 4-byte feat headers + npts*4 runs), and
-        // base is malloc/flash-aligned, so the uint16 view is safe on LE targets.
-        feats[i].xy = (const uint16_t *)(base + off);
+        // base is malloc/flash-aligned, so the int16 view is safe on LE targets.
+        feats[i].xy = (const int16_t *)(base + off);
         off += (size_t)npts * 4;
     }
 

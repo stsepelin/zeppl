@@ -3,6 +3,7 @@ package ee.zeppl.companion.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.TwoWheeler
@@ -14,6 +15,7 @@ import kotlinx.serialization.Serializable
 // checked at compile time - no string routes to drift out of sync.
 
 @Serializable object Ride       // live telemetry dashboard (home)
+@Serializable object Map        // search, route and navigation
 @Serializable object Cluster    // device hub: connection, bonds, calibration, diagnostics
 @Serializable object Settings   // notification/media relay + config + appearance
 @Serializable object History    // trips + economy trends
@@ -36,6 +38,7 @@ data class TopLevelDestination(
 
 val TOP_LEVEL_DESTINATIONS = listOf(
     TopLevelDestination(Ride,     "Ride",     Icons.Filled.Speed),
+    TopLevelDestination(Map,      "Map",      Icons.Filled.Map),
     TopLevelDestination(Cluster,  "Cluster",  Icons.Filled.TwoWheeler),
     TopLevelDestination(Settings, "Settings", Icons.Filled.Tune),
     TopLevelDestination(History,  "History",  Icons.Filled.History),

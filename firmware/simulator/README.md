@@ -36,7 +36,7 @@ Quit by closing the SDL window or hitting Ctrl-C.
 
 `map_perf` replays a recorded route through the real map code, headless, and
 prints timings plus a hash of every pixel. After an optimisation the timings
-should move and the hashes must not. The fixtures left the tree with the
+should move and the hashes must not, unless the change is to the picture. The fixtures left the tree with the
 flash-embedded demo, so take them from history:
 
 ```sh
@@ -53,6 +53,7 @@ unoptimised. Host timings are relative: they do not model the P4's PSRAM.
 | Row | Measures |
 |---|---|
 | `heading-up` | per-frame map render while riding (rotated view) |
+| `zoomed-out` | the same at the scale used at speed, which touches more tiles |
 | `north-up` | per-frame map render without rotation |
 | `tile` | rasterising one new tile, the cause of frame spikes |
 | `uncached` | redrawing the whole view each frame, as before the tile cache |

@@ -122,6 +122,9 @@ Full detail: [`phases/phase4-polish.md`](phases/phase4-polish.md).
   Tiles come from the phone by default (`CONFIG_VROD_MAP_PHONE`, no card needed).
   Whole-continent coverage from an SD card instead: [`../firmware/docs/plans/map-worldwide-plan.md`](../firmware/docs/plans/map-worldwide-plan.md).
   Render: [`screens/map.png`](screens/map.png).
+- **Navigation** (Jan 2027): the companion finds a place and a route, and the cluster
+  shows the route, the next turn and the arrival time. Bench-tested with a demo ride;
+  on-bike check waits for summer 2027.
 - **OTA firmware update** over BLE/Wi-Fi with an on-screen progress splash
   (needs an `ota_0`/`ota_1`/`otadata` partition split).
 - **iOS phone integration** (ANCS/AMS via the C6, cluster as GATT client) —

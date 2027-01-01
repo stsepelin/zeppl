@@ -112,6 +112,10 @@ if(CONFIG_VROD_MAP_SD)
         display/map/map_tile_msg.c
         display/map/map_cells.c
         display/map/map_world.c
+        display/map/map_view.c
+        display/map/nav_msg.c
+        display/map/nav_store.c
+        display/nav_banner.c
         display/screen_map.c)
 endif()
 if(CONFIG_VROD_MAP_SD)

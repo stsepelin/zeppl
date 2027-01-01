@@ -18,11 +18,13 @@ class MapTileStoreTest {
 
     private val asked = ArrayList<String>()
     private var online = true
+    private var broken = ""
     private var clock = System.currentTimeMillis()
 
     private fun fetch(url: String): ByteArray {
         asked += url
         if (!online) throw IOException("offline")
+        if (broken.isNotEmpty() && url.endsWith(broken)) throw HttpStatusException(404)
         return if (url.endsWith("/planet")) """{"tiles":["https://t/v1/{z}/{x}/{y}.pbf"]}""".toByteArray()
         else ByteArray(0)
     }
@@ -57,6 +59,38 @@ class MapTileStoreTest {
         online = true
         clock += 6_000
         assertNotNull(s.tile(id))
+    }
+
+    @Test fun `a stale tile served offline is refreshed once back online`() = runBlocking {
+        store().tile(id)
+        clock += 100L * 24 * 3600 * 1000
+        online = false
+        val s = store()
+        assertNotNull(s.tile(id))
+        online = true
+        clock += 6_000
+        asked.clear()
+        assertNotNull(s.tile(id))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun `one broken tile does not hold up the others`() = runBlocking {
+        broken = "/9317/4808.pbf"
+        val s = store()
+        assertNull(s.tile(id))
+        assertNotNull(s.tile(TileId(id.x + 4, id.y)))
+        asked.clear()
+        assertNull(s.tile(id))
+        assertEquals(0, asked.size)
+    }
+
+    @Test fun `knows what it can answer without the network`() = runBlocking {
+        val s = store()
+        assertEquals(false, s.isStored(id))
+        assertEquals(true, s.prefetch(MapTileStore.parentOf(id)))
+        assertEquals(true, s.isStored(id))
+        online = false
+        assertEquals(false, s.prefetch(TileId(1, 1)))
     }
 
     @Test fun `a damaged file is downloaded again`() = runBlocking {
