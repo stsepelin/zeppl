@@ -57,6 +57,7 @@ jobs:
                '*/firmware/main/display/gps/nmea.c' \
                '*/firmware/main/display/gps/gps_source.c' \
                '*/firmware/main/display/map/map_cells.c' \
+               '*/firmware/main/display/map/map_tile_msg.c' \
                '*/firmware/main/engine/j1850/j1850_vpw.c' \
                '*/firmware/main/engine/j1850/j1850_tx_logic.c' \
                '*/firmware/main/engine/j1850/j1850_parse.c' \

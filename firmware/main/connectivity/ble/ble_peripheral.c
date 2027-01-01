@@ -27,6 +27,7 @@
 #include "phone_protocol.h"
 #include "icon_cache.h"
 #include "link_test.h"
+#include "map_phone.h"
 #include "settings.h"
 #include "settings_store.h"
 #include "command.h"  // config / DTC go out as commands, not direct engine calls
@@ -141,6 +142,11 @@ static int access_rx_cb(uint16_t conn_handle, uint16_t attr_handle,
     case LINK_TEST_NOT_MINE:
         break;
     }
+
+#if CONFIG_VROD_MAP_PHONE
+    if (map_phone_feed(buf, len))
+        return 0;
+#endif
 
     size_t        consumed = 0;
     phone_event_t evt;

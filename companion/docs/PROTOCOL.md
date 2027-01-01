@@ -53,6 +53,7 @@ so the receiver never sees padded/undelimited bytes:
 | `0x07` | CALL_END | call ended |
 | `0x08` | LOCATION | phone GPS fix (lat/lon/speed/heading); `HEADING_UNKNOWN = 0xFFFF` for a stationary/unknown bearing |
 | `0x0A` | LINK_TEST | op (u8: 1 start, 2 data, 3 end) + filler on data; Developer-screen speed test |
+| `0x0B` | MAP_TILE | zoom (u8) + x (u32) + y (u32) + total (u16) + offset (u16) + up to 200 bytes of the tile; see [Map tiles](#map-tiles) |
 
 ## Cluster → phone (TX characteristic)
 
@@ -87,6 +88,23 @@ See [`../../docs/multi-vrod-adaptive-layer.md`](../../docs/multi-vrod-adaptive-l
 `u32 elapsed_ms`, sent once after LINK_TEST `end`. Counted on the cluster, so it
 covers the whole path; `bytes` excludes the first packet, which only starts the
 clock. Mirrors `firmware/main/connectivity/phone/link_test.h`.
+
+## Map tiles
+
+With `CONFIG_VROD_MAP_PHONE` the cluster holds no map of its own. It asks for the
+tiles it lacks around the rider, nearest first:
+
+**Map request** - `type = 0x43`, payload = `u8 zoom` (16) + `u8 count` (1-16) +
+`count` x (`u32 x` + `u32 y`), in the usual web-map tile numbering.
+
+The phone answers with MAP_TILE chunks, each tile's in order. The cluster drops a
+tile with a gap and asks again after 3 s without a new tile, so the phone simply
+skips what it can't get. Chunks wait in a second queue that only moves while
+nothing else is waiting: a call never queues behind the map.
+
+A tile is the `ZMT0` format of [`tools/maptiles`](../../tools/maptiles/README.md),
+at most 32 KB. Mirrors: `firmware/main/display/map/map_tile_msg.h`,
+`map/MapTileCodec.kt`.
 
 ## Calibration collectors
 

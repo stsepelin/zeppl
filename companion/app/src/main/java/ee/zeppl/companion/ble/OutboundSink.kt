@@ -18,5 +18,12 @@ object OutboundSink {
         Log.d(TAG, bytes.joinToString(" ") { "%02X".format(it) })
     }
 
+    /**
+     * Frames that can wait, in order: they go out only while nothing from [send] is
+     * queued, so a call still shows at once in the middle of a map download.
+     */
+    @Volatile
+    var sendBulk: (List<ByteArray>) -> Unit = {}
+
     private const val TAG = "ZepplOutbound"
 }

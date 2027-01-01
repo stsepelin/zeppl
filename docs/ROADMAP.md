@@ -119,7 +119,8 @@ Full detail: [`phases/phase4-polish.md`](phases/phase4-polish.md).
   view, SD-streamed vector tiles, heading-up rotation, dual-source position
   (onboard NEO-6M preferred, phone GPS fallback), ~30 fps. On-device done;
   on-bike verify is **Ride 3** ([`../firmware/docs/rides/ride-3-plan.md`](../firmware/docs/rides/ride-3-plan.md)).
-  Whole-continent coverage: [`../firmware/docs/plans/map-worldwide-plan.md`](../firmware/docs/plans/map-worldwide-plan.md).
+  Tiles come from the phone by default (`CONFIG_VROD_MAP_PHONE`, no card needed).
+  Whole-continent coverage from an SD card instead: [`../firmware/docs/plans/map-worldwide-plan.md`](../firmware/docs/plans/map-worldwide-plan.md).
   Render: [`screens/map.png`](screens/map.png).
 - **OTA firmware update** over BLE/Wi-Fi with an on-screen progress splash
   (needs an `ota_0`/`ota_1`/`otadata` partition split).

@@ -79,6 +79,7 @@ Today that's:
 | `main/display/gps/nmea.c` | NMEA 0183 sentence framing + RMC parse (NEO-6M) → lat/lon/speed/heading |
 | `main/display/gps/gps_source.c` | Mutex-guarded latest-fix store (module producer, map consumer) |
 | `main/display/map/map_cells.c` | Cell-paging decision logic: which lat/lon cell a position is in (floor division), the working-set window, heading-ahead prefetch. Pure (cell manager owns the SD open/close). |
+| `main/display/map/map_tile_msg.c` | Map tiles over BLE: chunk parsing, request encoding, and which missing tiles to ask for first. |
 | `main/engine/j1850/j1850_vpw.c` | J1850 VPW symbol codec: pulse-width decoder + encoder + CRC-8/SAE-J1850. Round-trip tested. |
 | `main/engine/j1850/j1850_parse.c` | J1850 message decoder: frame -> vehicle_data (RPM/temp/speed/turns/CEL/immobiliser), calibrated against real captures. Gear is not on the bus (see gear_calc). |
 | `main/engine/j1850/dtc.c` | SAE J2012 DTC codec: text formatting (raw 2 bytes -> "U1255") + the HD J1850 read/clear request framing and the response-frame decode (ported from HarleyDroid). The `dtc_probe.c` task that keys them onto the bus is driver glue, out of the gate. |

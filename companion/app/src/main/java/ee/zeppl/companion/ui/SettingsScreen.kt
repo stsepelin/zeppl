@@ -1,5 +1,7 @@
 package ee.zeppl.companion.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ee.zeppl.companion.ble.LocationAccess
 import ee.zeppl.companion.ble.OutboundSink
 import ee.zeppl.companion.ble.Protocol
 import ee.zeppl.companion.ble.TelemetryState
@@ -44,11 +47,19 @@ fun SettingsScreen(onConfigureApps: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notifGranted = NotifAccess.isGranted(context)
+                LocationAccess.refresh(context)
                 mutedCount = AllowList.blocked(context).size
             }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
+    val askLocation = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        LocationAccess.refresh(context)
+        if (!LocationAccess.granted) context.startActivity(LocationAccess.settingsIntent(context))
     }
 
     ScreenColumn(title = "Settings", subtitle = "Relay, appearance, and cluster configuration") {
@@ -111,6 +122,22 @@ fun SettingsScreen(onConfigureApps: () -> Unit) {
                             ),
                         )
                     },
+                )
+                if (!LocationAccess.granted) {
+                    Text(
+                        "The map follows this phone's position. Allow precise location to show it.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = { askLocation.launch(LocationAccess.PERMISSIONS) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Allow location") }
+                }
+                Text(
+                    "Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. The phone downloads the area around you and sends it to the cluster.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

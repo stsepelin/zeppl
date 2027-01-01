@@ -42,6 +42,9 @@
          consumer and requests it at runtime. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Downloads the map tiles the cluster asks for. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Filter out devices without BLE. -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 

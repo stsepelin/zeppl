@@ -98,6 +98,7 @@ add_executable(vrod_sim
     ${MAIN_DIR}/display/map/map_tile.c
     ${MAIN_DIR}/display/map/map_render.c
     ${MAIN_DIR}/display/map/map_source.c
+    ${MAIN_DIR}/display/map/map_store.c
     ${MAIN_DIR}/display/map/map_cells.c
     ${MAIN_DIR}/display/map/map_world.c
     ${MAIN_DIR}/display/screen_map.c
@@ -164,6 +165,7 @@ add_executable(map_perf EXCLUDE_FROM_ALL
     ${MAIN_DIR}/display/map/map_tile.c
     ${MAIN_DIR}/display/map/map_render.c
     ${MAIN_DIR}/display/map/map_source.c
+    ${MAIN_DIR}/display/map/map_store.c
     ${MAIN_DIR}/display/map/map_cells.c
     ${MAIN_DIR}/display/map/map_world.c
     ${MAIN_DIR}/display/settings/settings.c

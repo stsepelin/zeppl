@@ -18,6 +18,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import ee.zeppl.companion.MainActivity
 import ee.zeppl.companion.R
+import ee.zeppl.companion.map.MapTileSender
+import ee.zeppl.companion.map.MapTileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Foreground service that keeps the BLE link alive while the screen is
@@ -71,9 +74,13 @@ class BleService : Service() {
         // so we can restore it in onDestroy. The actual connect is kicked off in
         // onStartCommand (which fires on every start, including while we're
         // already running - so Reconnect works even without a service restart).
-        client = BleClient(applicationContext, onCommand = handler::dispatch).also { c ->
+        val mapTiles = MapTileSender(
+            scope, MapTileStore(File(filesDir, "map-v1")),
+        ) { frames -> OutboundSink.sendBulk(frames) }
+        client = BleClient(applicationContext, mapTiles::request, onCommand = handler::dispatch).also { c ->
             previousSinkSend = OutboundSink.send
             OutboundSink.send = { bytes -> c.write(bytes) }
+            OutboundSink.sendBulk = c::writeBulk
         }
 
         // Speed-calibration GPS sampling runs here (not in the wizard Composable)
@@ -112,7 +119,19 @@ class BleService : Service() {
         // foreground-service type up front (if permitted) so fixes keep flowing
         // with the screen off, then start the sender.
         updateForegroundType(CalibrationSession.active)
-        locationSender = LocationSender(applicationContext).also { it.start() }
+        val location = LocationSender(applicationContext).also { locationSender = it; it.start() }
+        LocationAccess.refresh(applicationContext)
+        scope.launch {
+            snapshotFlow { LocationAccess.granted to (BleState.conn == BleConnState.CONNECTED) }
+                .distinctUntilChanged()
+                .collect { (granted, connected) ->
+                    if (granted) {
+                        updateForegroundType(CalibrationSession.active)
+                        location.start()
+                        if (connected) location.sendRough()
+                    }
+                }
+        }
         Log.i(TAG, "service started")
     }
 
@@ -148,6 +167,7 @@ class BleService : Service() {
         client = null
         previousSinkSend?.let { OutboundSink.send = it }
         previousSinkSend = null
+        OutboundSink.sendBulk = {}
         super.onDestroy()
     }
 

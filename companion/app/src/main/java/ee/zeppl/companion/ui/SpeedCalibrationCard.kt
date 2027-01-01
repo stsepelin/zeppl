@@ -1,7 +1,5 @@
 package ee.zeppl.companion.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,8 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import ee.zeppl.companion.ble.CalibrationSession
+import ee.zeppl.companion.ble.LocationAccess
 import ee.zeppl.companion.ble.OutboundSink
 import ee.zeppl.companion.ble.Protocol
 import ee.zeppl.companion.ble.TelemetryState
@@ -44,17 +43,12 @@ fun SpeedCalibrationCard() {
     // Local review step: the run is stopped, showing the result to apply/redo.
     var reviewing by remember { mutableStateOf(false) }
 
-    var hasLocation by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
+    LaunchedEffect(Unit) { LocationAccess.refresh(context) }
     val permLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasLocation = granted
-        if (granted) { reviewing = false; CalibrationSession.start() }
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        LocationAccess.refresh(context)
+        if (LocationAccess.granted) { reviewing = false; CalibrationSession.start() }
     }
 
     val active = CalibrationSession.active
@@ -124,10 +118,10 @@ fun SpeedCalibrationCard() {
                 FilledTonalButton(
                     onClick = {
                         reviewing = false
-                        if (hasLocation) {
+                        if (LocationAccess.granted) {
                             CalibrationSession.start()
                         } else {
-                            permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            permLauncher.launch(LocationAccess.PERMISSIONS)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

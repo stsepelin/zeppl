@@ -31,7 +31,7 @@ LV_FONT_DECLARE(mdi_60);
 #define MOVE_THRESH_PX 1.5  // skip a map redraw if the view shifted less
 // Tile-bitmap cache: each map tile is rasterised once at TILE_PX (= the view's
 // px-per-tile), then scrolling is just a blit of the cached tiles into the
-// canvas - no per-frame re-rasterise. TILE_PX must match the ppt callers pass.
+// canvas - no per-frame re-rasterise.
 #define TILE_PX 340
 #define CACHE_N 24  // >= visible tiles (~3x3) + margin for scroll-in
 // Heading-up samples the tiles straight into the canvas through the rotation. The
@@ -62,15 +62,17 @@ static uint16_t *s_buf[2];
 static int       s_front;       // buffer the canvas currently shows
 static int       s_back_ready;  // buffer holding a fresh render, or -1
 
-static bool   s_have_last;
-static double s_last_tx, s_last_ty, s_last_ppt, s_last_heading;
-static double s_render_heading;  // eased heading actually applied to the rotation
+static bool     s_have_last;
+static double   s_last_tx, s_last_ty, s_last_heading;
+static uint32_t s_last_generation;
+static double   s_render_heading;  // eased heading actually applied to the rotation
 
 // Tile-bitmap LRU. Each slot holds one rasterised tile at TILE_PX*TILE_PX;
 // buffers are allocated lazily in PSRAM as tiles are first seen.
 static uint16_t *s_cache_buf[CACHE_N];
 static uint32_t  s_cache_tx[CACHE_N], s_cache_ty[CACHE_N];
 static bool      s_cache_valid[CACHE_N];
+static bool      s_cache_waiting[CACHE_N];  // drawn blank; the tile may still arrive
 static uint32_t  s_cache_lru[CACHE_N];
 static uint32_t  s_lru_clock;
 static uint16_t *s_bg_tile;  // background-filled fallback when a tile alloc fails
@@ -82,6 +84,9 @@ static const uint16_t *cache_get(uint32_t tx, uint32_t ty)
     for (int i = 0; i < CACHE_N; i++) {
         if (s_cache_valid[i] && s_cache_tx[i] == tx && s_cache_ty[i] == ty) {
             s_cache_lru[i] = ++s_lru_clock;
+            if (s_cache_waiting[i] && map_source_has_arrived(s_src, tx, ty))
+                s_cache_waiting[i] =
+                    !map_source_render_tile(s_src, s_cache_buf[i], TILE_PX, tx, ty);
             return s_cache_buf[i];
         }
     }
@@ -106,11 +111,11 @@ static const uint16_t *cache_get(uint32_t tx, uint32_t ty)
     }
     // The source hides in-memory vs streaming-off-SD; only a cache miss does the
     // work (a read + rasterise), hits are pure blits.
-    map_source_render_tile(s_src, s_cache_buf[victim], TILE_PX, tx, ty);
-    s_cache_tx[victim]    = tx;
-    s_cache_ty[victim]    = ty;
-    s_cache_valid[victim] = true;
-    s_cache_lru[victim]   = ++s_lru_clock;
+    s_cache_waiting[victim] = !map_source_render_tile(s_src, s_cache_buf[victim], TILE_PX, tx, ty);
+    s_cache_tx[victim]      = tx;
+    s_cache_ty[victim]      = ty;
+    s_cache_valid[victim]   = true;
+    s_cache_lru[victim]     = ++s_lru_clock;
     return s_cache_buf[victim];
 }
 
@@ -318,7 +323,8 @@ lv_obj_t *screen_map_create(map_source_t *src, int w, int h)
     lv_obj_set_style_bg_opa(s_no_map, LV_OPA_70, 0);
     lv_obj_set_style_pad_all(s_no_map, 12, 0);
     lv_obj_set_style_radius(s_no_map, 8, 0);
-    lv_label_set_text(s_no_map, "NO MAP\nFOR THIS AREA");
+    lv_label_set_text(s_no_map, map_source_is_remote(src) ? "WAITING FOR MAP\nFROM PHONE"
+                                                          : "NO MAP\nFOR THIS AREA");
     lv_obj_align(s_no_map, LV_ALIGN_TOP_MID, 0, MAP_H / 2 - 90);
     lv_obj_add_flag(s_no_map, LV_OBJ_FLAG_HIDDEN);
 
@@ -504,7 +510,7 @@ static void rotate_tiles(uint16_t *dst, const tile_grid_t *g, double heading_deg
 
 // heading_deg < 0 keeps the map north-up (plain tile copies); >= 0 rotates
 // so the heading points up.
-bool screen_map_render(double center_tx, double center_ty, double ppt, double heading_deg)
+bool screen_map_render(double center_tx, double center_ty, double heading_deg)
 {
     if (!s_buf[0])
         return false;
@@ -537,10 +543,13 @@ bool screen_map_render(double center_tx, double center_ty, double ppt, double he
             hdiff += 360.0;
     }
 
-    // Skip only if the view is still AND the eased heading has caught up.
+    uint32_t generation = map_source_generation(s_src);
+
+    // Skip only if the view is still, no tile has arrived, AND the eased heading has
+    // caught up.
     bool heading_moving = !north_up && (!s_have_last || s_last_heading < 0 || fabs(hdiff) > 0.3);
-    if (s_have_last && ppt == s_last_ppt && !heading_moving) {
-        double dpx = hypot((center_tx - s_last_tx) * ppt, (center_ty - s_last_ty) * ppt);
+    if (s_have_last && !heading_moving && generation == s_last_generation) {
+        double dpx = hypot((center_tx - s_last_tx) * TILE_PX, (center_ty - s_last_ty) * TILE_PX);
         if (dpx < MOVE_THRESH_PX)
             return false;
     }
@@ -560,12 +569,12 @@ bool screen_map_render(double center_tx, double center_ty, double ppt, double he
         rotate_tiles(dst, &grid, s_render_heading);
     }
 
-    s_back_ready   = back;
-    s_have_last    = true;
-    s_last_tx      = center_tx;
-    s_last_ty      = center_ty;
-    s_last_ppt     = ppt;
-    s_last_heading = heading_deg;
+    s_back_ready      = back;
+    s_have_last       = true;
+    s_last_tx         = center_tx;
+    s_last_ty         = center_ty;
+    s_last_heading    = heading_deg;
+    s_last_generation = generation;
     return true;
 }
 

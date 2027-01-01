@@ -1,5 +1,10 @@
 # Worldwide map: GPS-paged cell tiles
 
+> **Superseded as the default (January 2027).** Map tiles now come from the phone
+> (`CONFIG_VROD_MAP_PHONE`), which covers the whole world with no bake and no card;
+> see [the protocol](../../../companion/docs/PROTOCOL.md#map-tiles). Everything
+> below still works with that option off.
+
 > **Status: Stages 1-4 done (seam, cell math, format + tooling, cell manager);
 > index halved as a down-payment.** The paged cell grid works end-to-end in the
 > sim on a real Tallinn bake and the device builds with it. Next: Stage 5 - the

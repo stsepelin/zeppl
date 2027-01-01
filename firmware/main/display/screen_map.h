@@ -14,11 +14,11 @@
 lv_obj_t *screen_map_create(map_source_t *src, int w, int h);
 
 // Composite the map into an off-screen back buffer, centred on a fractional
-// tile coord at `ppt` px/tile. Blits cached tiles; call OFF the LVGL lock.
+// tile coord. Blits cached tiles; call OFF the LVGL lock.
 // `heading_deg` < 0 keeps the map north-up; >= 0 (0 = north, clockwise) rotates
 // the map so that heading points up. Returns true if a new frame was produced
 // (false if neither the view nor the heading moved since the last call).
-bool screen_map_render(double center_tx, double center_ty, double ppt, double heading_deg);
+bool screen_map_render(double center_tx, double center_ty, double heading_deg);
 
 // Show/hide the "off area" overlay - call when the rider's position is outside
 // the baked tiles, so a blank map is explained rather than just empty. Cached;

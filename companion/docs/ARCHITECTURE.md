@@ -38,7 +38,18 @@ ee/zeppl/companion/
 - **`SpeedCalCollector` / `CalibrationSession` / `RideCollector`** — sample the
   telemetry stream (`speedRaw`, fuel ticks) to feed `cal/`.
 - **`LocationSender`** — forwards phone GPS fixes (`LOCATION` events) for the
-  map's dual-source position.
+  map's dual-source position, and the last known one as soon as the link is up.
+
+### `map/` — the cluster's map tiles
+- **`MapTileSender`** — answers the cluster's tile requests (see
+  [PROTOCOL.md](PROTOCOL.md#map-tiles)) and fetches about 3 km around the rider
+  ahead of time.
+- **`MapTileStore`** — downloads vector tiles from
+  [OpenFreeMap](https://openfreemap.org) (no key or account) and keeps up to
+  200 MB on disk, so a road ridden once works without a signal. The server sees
+  which map squares are asked for, never an exact position.
+- **`VectorTile` / `ClusterTiles`** — read a zoom-14 source tile and cut it into
+  the 16 zoom-16 tiles the cluster draws: roads and water only.
 
 ### `cal/` — pure, testable
 `SpeedCalibrator` (least-squares divisor solve) and `FuelEconomy` (mL/tick +

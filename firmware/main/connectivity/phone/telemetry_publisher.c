@@ -17,8 +17,12 @@ static uint8_t telemetry_status(void)
     status |= TELEMETRY_STATUS_MAP_SUPPORTED;
     if (settings_store_current()->layout == LAYOUT_MAP)
         status |= TELEMETRY_STATUS_LAYOUT_MAP;
+#if CONFIG_VROD_MAP_PHONE
+    status |= TELEMETRY_STATUS_MAP_AVAILABLE;  // nothing to load on the cluster first
+#else
     if (ui_manager_map_available())
         status |= TELEMETRY_STATUS_MAP_AVAILABLE;
+#endif
 #endif
     return status;
 }
