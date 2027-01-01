@@ -3,6 +3,7 @@
 #include "nmea.h"
 
 #include "driver/uart.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -74,7 +75,8 @@ void gps_uart_start(void)
 
     // Core 0 with the other producers; prio between the sim (8) and the
     // event watcher (5) — a missed fix beats a missed touch sample.
-    xTaskCreatePinnedToCore(gps_uart_task, "gps_uart", 4096, NULL, 6, NULL, 0);
+    xTaskCreatePinnedToCoreWithCaps(gps_uart_task, "gps_uart", 4096, NULL, 6, NULL, 0,
+                                    MALLOC_CAP_SPIRAM);
     ESP_LOGI(TAG, "NMEA reader on UART%d (RX GPIO%d, %d baud)", CONFIG_VROD_GPS_UART_NUM,
              CONFIG_VROD_GPS_RX_GPIO, CONFIG_VROD_GPS_BAUD);
 }

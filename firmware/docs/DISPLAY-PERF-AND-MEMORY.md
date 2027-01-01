@@ -85,9 +85,16 @@ nothing more). Regression canary: `CONFIG_VROD_ADC_REPRO`. Full story
 in `ble-bringup-bisect.md`.
 
 Internal-RAM levers (and their cost):
-- `CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1` (not 2). Each SW draw thread reserves a
-  **32 KB internal** stack (FreeType needs ≥32 KB). One unit frees ~32 KB; with
-  the baked-sprite render at ~5 ms, single-threaded drawing still clears 30 FPS.
+- `CONFIG_ESP_LVGL_ADAPTER_LVGL_THREAD_STACK_IN_PSRAM=y`. The SW draw thread's
+  32 KB stack (FreeType needs ≥32 KB) lives in PSRAM. In internal RAM it left so
+  little that the gauge drew *slower* (19 ms a frame against 8 ms), and opening
+  the map after a notification stopped BLE notifications for good.
+- `CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1` (not 2). With the baked-sprite render,
+  single-threaded drawing still clears 30 FPS.
+- Task stacks go to PSRAM with `xTaskCreatePinnedToCoreWithCaps(...,
+  MALLOC_CAP_SPIRAM)`: map, UI update, event watcher, GPS, telemetry. Keep a stack
+  internal if the task writes NVS or flash (odometer, LVGL, NimBLE host) or is
+  timing-critical (J1850).
 - `CONFIG_LV_USE_SYSMON` / `LV_USE_PERF_MONITOR` are **off**. They're a debug
   aid (read FreeRTOS idle stats) and cost RAM. If you need an FPS readout,
   enable `LV_USE_PERF_MONITOR_LOG_MODE` (logs to serial, no on-screen overlay —
@@ -96,6 +103,9 @@ Internal-RAM levers (and their cost):
 - Do **not** casually lower `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` to push
   allocations to PSRAM — it broke early-boot allocations that must be internal
   and made things worse. The draw-unit lever is the safe one.
+- Measured on the P4, January 2027, phone connected, map open after the gauge and
+  a notification: 46 KB of DMA-capable internal RAM free, against about 2 KB
+  before the two stack changes.
 - The image cache is **off** (`CONFIG_LV_CACHE_DEF_SIZE=0`). Leave it off — a
   cache lives in internal RAM, and our raw ARGB sprites are used in place.
 
