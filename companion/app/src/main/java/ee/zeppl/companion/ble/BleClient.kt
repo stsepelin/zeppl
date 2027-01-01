@@ -101,6 +101,10 @@ class BleClient(
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     Log.i(TAG, "gatt disconnected; status=$status")
                     writeChar = null
+                    // A write in flight never gets its callback once the link is gone;
+                    // left set, `writing` would block every send after the reconnect.
+                    clearWrites()
+                    IconSender.reset()
                     g.close()
                     if (gatt === g) gatt = null
                     val dev = lastDevice
@@ -209,6 +213,15 @@ class BleClient(
                 else DtcState.apply(r)
                 return
             }
+            if (value.isNotEmpty() && value[0] == LinkTestCodec.RESULT_TYPE) {
+                val r = LinkTestCodec.decode(value)
+                if (r == null) Log.w(TAG, "dropping unparseable link test result, ${value.size} bytes")
+                else {
+                    Log.i(TAG, "link test: $r, ${r.bytesPerSecond} B/s, lost ${r.lost}")
+                    LinkTestState.apply(r)
+                }
+                return
+            }
             // Raw-sniff frame (guided capture); recorded only while a capture is active.
             if (value.isNotEmpty() && value[0] == RawFrameCodec.TYPE) {
                 val f = RawFrameCodec.decode(value)
@@ -266,6 +279,7 @@ class BleClient(
         gatt?.close()       // close() (not disconnect) so no re-arm callback fires
         gatt = null
         writeChar = null
+        clearWrites()
         // Prefer the bonded device object: it carries the correct address type
         // and IRK, so autoConnect matches the accept list for the cluster's
         // directed advertising (visibility off). getRemoteDevice(mac) defaults to

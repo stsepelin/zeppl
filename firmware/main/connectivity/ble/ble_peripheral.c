@@ -7,6 +7,7 @@
 #include "esp_hosted.h"
 #include "esp_hosted_bt_host_stack.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
 
@@ -25,6 +26,7 @@
 #include "phone_data.h"
 #include "phone_protocol.h"
 #include "icon_cache.h"
+#include "link_test.h"
 #include "settings.h"
 #include "settings_store.h"
 #include "command.h"  // config / DTC go out as commands, not direct engine calls
@@ -122,6 +124,22 @@ static int access_rx_cb(uint16_t conn_handle, uint16_t attr_handle,
     if (rc != 0) {
         ESP_LOGW(TAG, "ble_hs_mbuf_to_flat rc=%d", rc);
         return BLE_ATT_ERR_UNLIKELY;
+    }
+
+    static link_test_t s_link_test;
+    uint8_t            reply[LINK_TEST_RESULT_LEN];
+    switch (
+        link_test_feed(&s_link_test, buf, len, (uint32_t)(esp_timer_get_time() / 1000), reply)) {
+    case LINK_TEST_REPLY:
+        ESP_LOGI(TAG, "link test: %u packets, %lu bytes in %lu ms", (unsigned)s_link_test.packets,
+                 (unsigned long)s_link_test.bytes,
+                 (unsigned long)(s_link_test.last_ms - s_link_test.first_ms));
+        ble_peripheral_notify(reply, sizeof(reply));
+        return 0;
+    case LINK_TEST_CONSUMED:
+        return 0;
+    case LINK_TEST_NOT_MINE:
+        break;
     }
 
     size_t        consumed = 0;

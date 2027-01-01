@@ -27,6 +27,9 @@ LV_FONT_DECLARE(jbm_bold_33);
 #define BTN_H              60
 #define BANNER_PAD         18
 #define MSG_Y              46    // content-y where the wrapped message starts
+#define TAG_CELL_W         20    // jbm_bold_33 advance (monospace)
+#define TAG_GAP            14    // between the kind tag / icon and the sender
+#define SENDER_H           44    // one jbm_bold_33 line; a fixed height is what lets it ellipsize
 
 // Max codepoints rendered in the message slot before we append "...".
 // 364 px content width / ~15 px per JBM-bold-26 cell ≈ 24 chars/line;
@@ -55,6 +58,7 @@ typedef struct {
     lv_obj_t              *btn_reject;
     lv_obj_t              *btn_end_call;
     notif_call_action_cb_t on_call_action;
+    int32_t                last_sender_w;
     bool                   last_active;
     uint32_t               last_id;
     notif_kind_t           last_kind;
@@ -127,6 +131,9 @@ lv_obj_t *notification_banner_create(lv_obj_t *parent, notif_call_action_cb_t on
     lv_obj_set_style_text_font(sender, &jbm_bold_33, 0);
     lv_obj_set_style_text_color(sender, lv_color_hex(VROD_TEXT), 0);
     lv_label_set_text(sender, "");
+    lv_label_set_long_mode(sender, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(sender, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_height(sender, SENDER_H);
     lv_obj_align(sender, LV_ALIGN_TOP_RIGHT, 0, 0);
 
     // Message body. Anchored below the top row (not centred), so on a
@@ -194,6 +201,7 @@ lv_obj_t *notification_banner_create(lv_obj_t *parent, notif_call_action_cb_t on
     bd->btn_reject     = reject;
     bd->btn_end_call   = end_call;
     bd->on_call_action = on_call_action;
+    bd->last_sender_w      = 0;
     bd->last_active    = false;
     bd->last_id        = 0;
     bd->last_kind      = NOTIF_KIND_APP;
@@ -329,7 +337,15 @@ void notification_banner_update(lv_obj_t *cont, const notification_t *notif,
         bd->last_icon = icon;
     }
 
-    // Sender.
+    // Sender: takes whatever the tag or icon leaves of the row, so a long name
+    // ellipsizes instead of running over the tag.
+    int32_t left_w =
+        icon != NULL ? BANNER_ICON_PX : (int32_t)strlen(kind_text(mode, notif->kind)) * TAG_CELL_W;
+    int32_t sender_w = BANNER_W - 2 * BANNER_PAD - left_w - TAG_GAP;
+    if (sender_w != bd->last_sender_w) {
+        lv_obj_set_width(bd->sender_label, sender_w);
+        bd->last_sender_w = sender_w;
+    }
     if (strcmp(notif->sender, bd->last_sender) != 0) {
         lv_label_set_text(bd->sender_label, notif->sender);
         memcpy(bd->last_sender, notif->sender, sizeof(bd->last_sender));

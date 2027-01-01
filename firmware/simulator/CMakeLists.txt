@@ -155,3 +155,30 @@ target_link_libraries(vrod_sim PRIVATE ${FREETYPE_LIBRARIES})
 if(FREETYPE_LIBRARY_DIRS)
     target_link_directories(vrod_sim PRIVATE ${FREETYPE_LIBRARY_DIRS})
 endif()
+
+# --- Map benchmark (headless, not part of the default build) ---------------
+# cmake --build build --target map_perf   - usage in README.md
+add_executable(map_perf EXCLUDE_FROM_ALL
+    map_perf.c
+    ${MAIN_DIR}/display/screen_map.c
+    ${MAIN_DIR}/display/map/map_tile.c
+    ${MAIN_DIR}/display/map/map_render.c
+    ${MAIN_DIR}/display/map/map_source.c
+    ${MAIN_DIR}/display/map/map_cells.c
+    ${MAIN_DIR}/display/map/map_world.c
+    ${MAIN_DIR}/display/settings/settings.c
+    ${MAIN_DIR}/display/units.c
+    ${MAIN_DIR}/display/widget_util.c
+    ${MAIN_DIR}/display/widgets/fuel_arc.c
+    ${MAIN_DIR}/display/widgets/fuel_scale.c
+    ${MAIN_DIR}/display/widgets/rpm_bar.c
+    ${MAIN_DIR}/display/widgets/rpm_scale.c
+    ${MAIN_DIR}/display/widgets/warning_lights.c
+    ${FONT_SOURCES}
+)
+target_include_directories(map_perf PRIVATE
+    $<TARGET_PROPERTY:vrod_sim,INCLUDE_DIRECTORIES>)
+target_compile_definitions(map_perf PRIVATE
+    $<TARGET_PROPERTY:vrod_sim,COMPILE_DEFINITIONS>)
+target_link_libraries(map_perf PRIVATE $<TARGET_PROPERTY:vrod_sim,LINK_LIBRARIES>)
+target_link_directories(map_perf PRIVATE $<TARGET_PROPERTY:vrod_sim,LINK_DIRECTORIES>)

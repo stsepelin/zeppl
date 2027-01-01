@@ -23,6 +23,10 @@ extern int      g_lv_last_recolor_opa;
 // compute wrapped-label heights; tests set it directly).
 extern int g_lv_stub_obj_height;
 
+// lv_obj_set_width: call count (cleared by lv_stub_reset) + the last width set.
+extern int g_lv_obj_set_width_calls;
+extern int g_lv_last_width;
+
 void lv_stub_reset(void);
 
 // Synthesize a CLICKED event on every object that registered an event cb.

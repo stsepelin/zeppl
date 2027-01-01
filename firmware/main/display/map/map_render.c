@@ -9,37 +9,57 @@ typedef struct {
     int       w, h;
 } canvas_t;
 
-static inline void put(canvas_t *c, int x, int y, uint16_t color)
+// Fill x0..x1 inclusive on row y, clipped.
+static inline void fill_span(canvas_t *c, int x0, int x1, int y, uint16_t color)
 {
-    if ((unsigned)x < (unsigned)c->w && (unsigned)y < (unsigned)c->h)
-        c->buf[y * c->w + x] = color;
+    if ((unsigned)y >= (unsigned)c->h)
+        return;
+    if (x0 < 0)
+        x0 = 0;
+    if (x1 >= c->w)
+        x1 = c->w - 1;
+    uint16_t *row = &c->buf[y * c->w];
+    for (int x = x0; x <= x1; x++)
+        row[x] = color;
 }
 
-// Stamp a filled disc of radius `half`. Round stamps (vs a square) give rounded
-// caps and smoother joints, so thick strokes look far less blocky.
-static void fill_disc(canvas_t *c, int x, int y, int half, uint16_t color)
-{
-    int r2 = half * half + half;  // slightly generous so the disc keeps full width
-    for (int dy = -half; dy <= half; dy++)
-        for (int dx = -half; dx <= half; dx++)
-            if (dx * dx + dy * dy <= r2)
-                put(c, x + dx, y + dy, color);
-}
+// Bounds draw_seg's stack use (~1 KB of the map task's 8 KB). The widest style is
+// 8 at the on-device 340 px/tile, so this holds to ~2700 px/tile.
+#define MAX_HALF 63
 
-// Bresenham segment, stamping a disc at each step for a smooth rounded stroke.
+// Bresenham segment swept by a disc of radius `half` (round caps, smooth joints).
+// Stamping the disc at every step repaints each pixel up to 2*half+1 times, so
+// track each row's extent instead and fill it once. The extent has no holes: the
+// steps whose disc reaches a row are consecutive, and each contributes a run
+// containing its own x, which moves by at most 1 per step.
 static void draw_seg(canvas_t *c, int x0, int y0, int x1, int y1, uint16_t color, int half)
 {
+    if (half > MAX_HALF)
+        half = MAX_HALF;
+    int     r2 = half * half + half;  // slightly generous so the disc keeps full width
+    uint8_t reach[MAX_HALF + 1];      // half-width of the disc, by row distance from its centre
+    for (int d = 0, w = half; d <= half; d++) {
+        while (w * w + d * d > r2)
+            w--;
+        reach[d] = (uint8_t)w;
+    }
+
+    // Rows leave the disc's reach in order, so a ring of 2*half+1 open rows is enough.
+    int lo[2 * MAX_HALF + 1], hi[2 * MAX_HALF + 1];
+    int rows = 2 * half + 1;
+    for (int d = -half; d <= half; d++) {
+        int w        = reach[abs(d)];
+        lo[d + half] = x0 - w;
+        hi[d + half] = x0 + w;
+    }
+    int head = 0;  // ring slot holding the row furthest behind the direction of travel
+
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
-    for (;;) {
-        if (half > 0)
-            fill_disc(c, x0, y0, half, color);
-        else
-            put(c, x0, y0, color);
-        if (x0 == x1 && y0 == y1)
-            break;
+    while (x0 != x1 || y0 != y1) {
         int e2 = 2 * err;
+        int py = y0;
         if (e2 >= dy) {
             err += dy;
             x0 += sx;
@@ -48,6 +68,27 @@ static void draw_seg(canvas_t *c, int x0, int y0, int x1, int y1, uint16_t color
             err += dx;
             y0 += sy;
         }
+        if (y0 != py) {
+            fill_span(c, lo[head], hi[head], py - sy * half, color);
+            lo[head] = x0 - reach[half];
+            hi[head] = x0 + reach[half];
+            if (++head == rows)
+                head = 0;
+        }
+        for (int d = -half, slot = head; d <= half; d++) {
+            int w = reach[abs(d)];
+            if (x0 - w < lo[slot])
+                lo[slot] = x0 - w;
+            if (x0 + w > hi[slot])
+                hi[slot] = x0 + w;
+            if (++slot == rows)
+                slot = 0;
+        }
+    }
+    for (int d = -half, slot = head; d <= half; d++) {
+        fill_span(c, lo[slot], hi[slot], y0 + sy * d, color);
+        if (++slot == rows)
+            slot = 0;
     }
 }
 
@@ -93,12 +134,7 @@ static void fill_poly(canvas_t *c, const float *xs, const float *ys, int n, uint
                 }
         for (int k = 0; k + 1 < m; k += 2) {
             int xa = (int)ceilf(xint[k] - 0.5f), xb = (int)floorf(xint[k + 1] - 0.5f);
-            if (xa < 0)
-                xa = 0;
-            if (xb >= c->w)
-                xb = c->w - 1;
-            for (int x = xa; x <= xb; x++)
-                put(c, x, y, color);
+            fill_span(c, xa, xb, y, color);
         }
     }
 }

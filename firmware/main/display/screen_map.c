@@ -60,7 +60,13 @@ static uint16_t *s_buf[2];
 static int       s_front;       // buffer the canvas currently shows
 static int       s_back_ready;  // buffer holding a fresh render, or -1
 
-static uint16_t *s_scratch;  // heading-up compositing buffer, lazily allocated
+// Half-open x range of a scratch row that the rotated view samples.
+typedef struct {
+    int16_t x0, x1;
+} row_span_t;
+
+static uint16_t   *s_scratch;  // heading-up compositing buffer, lazily allocated
+static row_span_t *s_spans;    // SCRATCH_SZ rows; PSRAM too, internal RAM is the scarce one
 
 static bool   s_have_last;
 static double s_last_tx, s_last_ty, s_last_ppt, s_last_heading;
@@ -114,23 +120,23 @@ static const uint16_t *cache_get(uint32_t tx, uint32_t ty)
     return s_cache_buf[victim];
 }
 
-// Blit a TILE_PX*TILE_PX source into dst at (ox,oy), clipped to the canvas.
-static void blit_tile(uint16_t *dst, int dw, int dh, const uint16_t *src, int ox, int oy)
+// Blit a TILE_PX*TILE_PX source into dst at (ox,oy), clipped to the canvas and,
+// when `clip` is given, to that row's span.
+static void blit_tile(uint16_t *dst, int dw, int dh, const uint16_t *src, int ox, int oy,
+                      const row_span_t *clip)
 {
     for (int sy = 0; sy < TILE_PX; sy++) {
         int dy = oy + sy;
         if (dy < 0 || dy >= dh)
             continue;
-        int sx = 0, dx = ox, w = TILE_PX;
-        if (dx < 0) {
-            sx = -dx;
-            w += dx;
-            dx = 0;
-        }
-        if (dx + w > dw)
-            w = dw - dx;
-        if (w > 0)
-            memcpy(&dst[dy * dw + dx], &src[sy * TILE_PX + sx], (size_t)w * sizeof(uint16_t));
+        int x0 = clip ? clip[dy].x0 : 0, x1 = clip ? clip[dy].x1 : dw;
+        if (x0 < ox)
+            x0 = ox;
+        if (x1 > ox + TILE_PX)
+            x1 = ox + TILE_PX;
+        if (x1 > x0)
+            memcpy(&dst[dy * dw + x0], &src[sy * TILE_PX + (x0 - ox)],
+                   (size_t)(x1 - x0) * sizeof(uint16_t));
     }
 }
 
@@ -421,8 +427,11 @@ lv_obj_t *screen_map_create(map_source_t *src, int w, int h)
 // Composite the visible tiles into `dst` (dw x dh) by blitting their cached
 // bitmaps - a memcpy each, no re-rasterise. The centre tile coord maps to the
 // buffer centre. Every covered slot gets a bitmap (real or all-bg), so the blits
-// paint the whole buffer - no separate background fill needed.
-static void composite_tiles(uint16_t *dst, int dw, int dh, double cx, double cy, double ppt)
+// paint the whole buffer - no separate background fill needed. `clip` limits what
+// is copied, not which tiles are fetched, so tiles outside it still get cached
+// ahead of being needed.
+static void composite_tiles(uint16_t *dst, int dw, int dh, double cx, double cy, double ppt,
+                            const row_span_t *clip)
 {
     double half_w = (dw / 2.0) / ppt;
     double half_h = (dh / 2.0) / ppt;
@@ -437,14 +446,51 @@ static void composite_tiles(uint16_t *dst, int dw, int dh, double cx, double cy,
                 continue;  // tile buffer alloc failed this frame; leave background
             int ox = (int)lrint(dw / 2.0 + ((double)tx - cx) * ppt);
             int oy = (int)lrint(dh / 2.0 + ((double)ty - cy) * ppt);
-            blit_tile(dst, dw, dh, tbuf, ox, oy);
+            blit_tile(dst, dw, dh, tbuf, ox, oy, clip);
         }
+    }
+}
+
+// The rotated view must fit inside the scratch at every heading: rotate_blit
+// indexes it unchecked. 2 px covers rounding and fixed-point drift.
+#define VIEW_MARGIN 2
+_Static_assert((SCR_W / 2) * (SCR_W / 2) + (MAP_H / 2) * (MAP_H / 2) <
+                   (SCRATCH_SZ / 2 - VIEW_MARGIN) * (SCRATCH_SZ / 2 - VIEW_MARGIN),
+               "SCRATCH_SZ too small for the rotated view");
+
+// Narrow [*lo, *hi] to the u satisfying |u * k + c| <= half.
+static void clip_slab(float k, float c, float half, float *lo, float *hi)
+{
+    if (fabsf(k) < 1e-4f)
+        return;  // edge (nearly) parallel to the row: leave the range conservative
+    float a = (-half - c) / k, b = (half - c) / k;
+    *lo = fmaxf(*lo, fminf(a, b));
+    *hi = fminf(*hi, fmaxf(a, b));
+}
+
+// Per scratch row, the span rotate_blit will read at this heading. The view covers
+// ~40 % of the scratch, and copying the rest is wasted PSRAM bandwidth.
+static void rotated_view_spans(row_span_t *spans, double heading_deg)
+{
+    const float a  = (float)(heading_deg * M_PI / 180.0);
+    const float ca = cosf(a), sa = sinf(a);
+    const float half = SCRATCH_SZ / 2;
+    for (int y = 0; y < SCRATCH_SZ; y++) {
+        float v = (float)y - half, lo = -half, hi = half - 1;
+        clip_slab(ca, v * sa, SCR_W / 2 + VIEW_MARGIN, &lo, &hi);
+        clip_slab(-sa, v * ca, MAP_H / 2 + VIEW_MARGIN, &lo, &hi);
+        if (lo > hi) {
+            spans[y] = (row_span_t){0, 0};
+            continue;
+        }
+        spans[y].x0 = (int16_t)(floorf(lo) + half);
+        spans[y].x1 = (int16_t)(ceilf(hi) + half + 1);
     }
 }
 
 // Rotated resample of the square scratch into the canvas so `heading_deg` (0 =
 // north, clockwise) points up: an ahead-in-travel point lands above the marker.
-// Nearest-neighbour; out-of-scratch pixels fall back to background.
+// Nearest-neighbour.
 //
 // Fixed-point (Q16) rotozoom: cos/sin are computed once, then each source coord
 // advances by a constant per output pixel - integer add + shift, no per-pixel
@@ -464,10 +510,7 @@ static void rotate_blit(uint16_t *dst, const uint16_t *src, double heading_deg)
         int32_t   sy   = (sc << ROT_Q) - dcx * sa + ry * ca + bias;
         uint16_t *drow = &dst[y * SCR_W];
         for (int x = 0; x < SCR_W; x++) {
-            int32_t ix = sx >> ROT_Q, iy = sy >> ROT_Q;
-            drow[x] = ((uint32_t)ix < SCRATCH_SZ && (uint32_t)iy < SCRATCH_SZ)
-                          ? src[iy * SCRATCH_SZ + ix]
-                          : 0x1082;  // MAP_BG565
+            drow[x] = src[(sy >> ROT_Q) * SCRATCH_SZ + (sx >> ROT_Q)];
             sx += ca;
             sy += sa;
         }
@@ -520,14 +563,17 @@ bool screen_map_render(double center_tx, double center_ty, double ppt, double he
     uint16_t *dst  = s_buf[back];
 
     if (north_up) {
-        composite_tiles(dst, SCR_W, MAP_H, center_tx, center_ty, ppt);
+        composite_tiles(dst, SCR_W, MAP_H, center_tx, center_ty, ppt, NULL);
     } else {
         if (!s_scratch)
             s_scratch = heap_caps_malloc((size_t)SCRATCH_SZ * SCRATCH_SZ * sizeof(uint16_t),
                                          MALLOC_CAP_SPIRAM);
-        if (!s_scratch)
+        if (!s_spans)
+            s_spans = heap_caps_malloc(SCRATCH_SZ * sizeof(*s_spans), MALLOC_CAP_SPIRAM);
+        if (!s_scratch || !s_spans)
             return false;
-        composite_tiles(s_scratch, SCRATCH_SZ, SCRATCH_SZ, center_tx, center_ty, ppt);
+        rotated_view_spans(s_spans, s_render_heading);
+        composite_tiles(s_scratch, SCRATCH_SZ, SCRATCH_SZ, center_tx, center_ty, ppt, s_spans);
         rotate_blit(dst, s_scratch, s_render_heading);
     }
 

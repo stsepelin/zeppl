@@ -121,6 +121,7 @@ typedef struct {
 #define LV_OBJ_FLAG_CLICKABLE  4
 
 #define LV_TEXT_ALIGN_CENTER   0
+#define LV_TEXT_ALIGN_RIGHT    1
 
 #define LV_PART_MAIN           0
 #define LV_PART_INDICATOR      1
