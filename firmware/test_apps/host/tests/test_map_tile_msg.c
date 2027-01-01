@@ -105,6 +105,8 @@ static void test_center_and_reach_match_the_plan(void)
     c = (map_tile_id_t){100, 200};
     TEST_ASSERT_TRUE(map_tile_in_reach(c, (map_tile_id_t){94, 206}));
     TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){93, 200}));
+    TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){107, 200}));
+    TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){100, 193}));
     TEST_ASSERT_FALSE(map_tile_in_reach(c, (map_tile_id_t){100, 207}));
 }
 
