@@ -22,8 +22,8 @@ and will drift from what was built.
 | Edge rails | added by JLCPCB, two 5 mm strips, cut off before delivery |
 | Review holds | production file: yes; parts placement: yes; both with "Do not confirm automatically" |
 | Shipping | DHL Express DDP |
-| Paid | USD 351.01 including shipping, VAT and customs fees |
-| Still to be charged after review | rail removal, quoted EUR 3.09; the assembly remark, price not known yet |
+| Paid | USD 361.75 including shipping, VAT and customs fees: 351.01 on 2026-12-26, 10.74 on 2027-01-01 |
+| The second payment | rail removal 3.31 and "secondary processing" 4.56, plus VAT and the payment fee; the assembly remark itself was free |
 
 Assembly remark, as sent:
 

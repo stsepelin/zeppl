@@ -261,3 +261,11 @@ idf_component_get_property(LVGL_LIB lvgl__lvgl COMPONENT_LIB)
 target_compile_definitions(${LVGL_LIB} PUBLIC
     "LV_ATTRIBUTE_FAST_MEM=__attribute__((section(\".text.lvgl_fast\")))"
 )
+
+# esp_hosted reports the C6 firmware version without a request to the C6 only
+# through this internal header; the public call costs a 5 s timeout on old firmware.
+idf_component_get_property(HOSTED_DIR espressif__esp_hosted COMPONENT_DIR)
+target_include_directories(${COMPONENT_LIB} PRIVATE
+    "${HOSTED_DIR}/host/mcu/eh_host_mcu_transport/include"
+    "${HOSTED_DIR}/common/eh_common/include"
+)

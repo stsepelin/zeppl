@@ -7,8 +7,6 @@ dependencies:
   espressif/esp_lvgl_adapter:
     public: true
     version: "~0.8.0"
-  # USB host stack moved out of IDF v6 core into the component registry.
-  espressif/usb: "*"
   # BSP source uses IDF v6 esp_lcd APIs (lcd_color_format_t, etc.).
   idf: '>=6.1'
   lvgl/lvgl: '>=8,<10'

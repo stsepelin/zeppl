@@ -3,7 +3,7 @@ dependencies:
   idf:
     version: ">=6.1"
   lvgl/lvgl:
-    version: "^9"
+    version: "^9.6.1"
     public: true
   # esp_hosted provides the VHCI transport shim that satisfies the BT
   # NimBLE host's ble_transport_to_ll_* symbols. On this board the BLE
