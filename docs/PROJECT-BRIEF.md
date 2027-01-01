@@ -42,13 +42,15 @@ idle state + the moving-map screen — in [`screens/`](screens/README.md).
 
 - ✅ **Display board acquired and working** — Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C
 - ✅ **Parts arrived** (June 2026, ~€230 from AliExpress): IRLZ44N MOSFETs, 2N2222 transistors, zener diodes, resistor kit, prototyping supplies, T-tap connectors, GT 12-pin connector, buck converter, etc. — Phase 2 is unblocked.
+- ⏳ **Carrier PCB rev A ordered** (2026-12-26, JLCPCB, five assembled); not built
+  or tested yet. See [`../hardware/pcb/rev-a/`](../hardware/pcb/rev-a/README.md).
 - 🔧 **Local items needed**: Conformal coating spray, junction box
 
 ## Development Environment
 
 - **OS**: macOS (MacBook Pro)
 - **Editor**: Zed
-- **Framework**: ESP-IDF v6.0.1 (with patched Waveshare BSP — `esp_lvgl_adapter >=0.4.0,<0.4.3`; 0.4.3 needs a post-v6.0.1 IDF)
+- **Framework**: ESP-IDF v6.1.1 (with patched Waveshare BSP); library versions are pinned in `firmware/dependencies.lock`
 - **Target chip**: esp32p4
 - **Project root**: `/Users/stsepelin/Workspace/My Projects/harley` (firmware in `firmware/`, Android app in `companion/`)
 
@@ -99,6 +101,7 @@ harley/
 │   ├── build.gradle.kts
 │   └── gradlew
 ├── hardware/                          # Physical build (Phase 3)
+│   ├── pcb/rev-a/                     # Carrier PCB: KiCad generators, order record, bring-up
 │   └── enclosure/                     # Parametric OpenSCAD case for the round display
 │       ├── README.md                  # Architecture, tiers, assembly + print order
 │       ├── enclosure.scad             # part = rear_case|bezel|rear_cover|calibration_base

@@ -18,6 +18,7 @@ brief, roadmap, hardware/bus reference) live at the repo root in
 ## reference/ — design + bring-up notes
 
 - [`reference/bike-power-injection.md`](reference/bike-power-injection.md) — protected 12V→5V power chain.
+- [`reference/c6-firmware.md`](reference/c6-firmware.md) — Bluetooth co-processor firmware: build, memory limits, install.
 - [`reference/gps-module.md`](reference/gps-module.md) — optional NEO-6M map-position module.
 - [`reference/dtc-read-probe.md`](reference/dtc-read-probe.md) — HD J1850 DTC read protocol + probe.
 - [`reference/j1850-toggling-isr-candidate.md`](reference/j1850-toggling-isr-candidate.md) — future RX ISR design note.

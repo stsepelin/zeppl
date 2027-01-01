@@ -20,6 +20,9 @@
 #if CONFIG_VROD_GPS_UART
 #include "gps_uart.h"
 #endif
+#if CONFIG_VROD_DISCRETE_INPUTS
+#include "discrete_inputs.h"
+#endif
 #if CONFIG_VROD_J1850_SNIFFER
 #include "j1850_sniffer.h"
 #include "raw_sniff.h"
@@ -128,6 +131,11 @@ void app_main(void)
 #if CONFIG_VROD_J1850_RAW_SNIFF
     raw_sniff_start();  // forward every frame to the phone (adaptive-layer capture)
 #endif
+#endif
+#if CONFIG_VROD_DISCRETE_INPUTS
+    // Six 12V divider lanes -> serial + ride log. Diagnostic only; writes no
+    // vehicle_data until the on-bike run settles the per-lane polarity.
+    discrete_inputs_start();
 #endif
 #if CONFIG_VROD_GPS_UART
     gps_uart_start();  // NMEA reader -> gps_source (map prefers it over phone GPS)

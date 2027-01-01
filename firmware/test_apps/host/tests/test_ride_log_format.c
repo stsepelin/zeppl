@@ -117,8 +117,49 @@ static void test_zero_buffer_returns_zero(void)
     TEST_ASSERT_EQUAL_INT(0, ride_log_format_header(1, 0, &dummy, 0));
 }
 
+static void test_discrete_line(void)
+{
+    char line[128];
+    int  n = ride_log_format_discrete("neutral", 30, 0, true, 12345, line, sizeof(line));
+    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_STRING("12.345 disc: neutral gpio=30 raw=0 logical=1", line);
+
+    // Raw and logical are independent: active-HIGH lane, pin high -> both 1.
+    n = ride_log_format_discrete("turn_l", 47, 1, true, 0, line, sizeof(line));
+    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_STRING("0.000 disc: turn_l gpio=47 raw=1 logical=1", line);
+
+    // ...and they can disagree, which is the whole point of logging both.
+    n = ride_log_format_discrete("oil", 46, 1, false, 1000, line, sizeof(line));
+    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_STRING("1.000 disc: oil gpio=46 raw=1 logical=0", line);
+}
+
+static void test_discrete_line_truncates(void)
+{
+    char small[12];
+    int  n = ride_log_format_discrete("neutral", 30, 0, true, 12345, small, sizeof(small));
+    TEST_ASSERT_GREATER_OR_EQUAL_INT((int)sizeof(small), n);  // snprintf-style
+    TEST_ASSERT_EQUAL_CHAR('\0', small[sizeof(small) - 1]);   // still terminated
+
+    char zero[1];
+    TEST_ASSERT_EQUAL_INT(0, ride_log_format_discrete("x", 1, 0, false, 0, zero, 0));
+}
+
+// A discrete record must never be mistaken for a frame line by the tools.
+static void test_discrete_line_is_not_a_frame_line(void)
+{
+    char line[128];
+    ride_log_format_discrete("beam", 48, 1, true, 5000, line, sizeof(line));
+    TEST_ASSERT_NULL(strstr(line, "j1850:"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "disc:"));
+}
+
 void RunTests(void)
 {
+    RUN_TEST(test_discrete_line);
+    RUN_TEST(test_discrete_line_truncates);
+    RUN_TEST(test_discrete_line_is_not_a_frame_line);
     RUN_TEST(test_speed_line_raw_counts);
     RUN_TEST(test_temp_line_raw_byte);
     RUN_TEST(test_load_line_raw_byte);

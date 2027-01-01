@@ -12,6 +12,7 @@
 **/build-*
 **/managed_components
 **/dependencies.lock
+!firmware/dependencies.lock
 **/sdkconfig
 **/coverage.info
 **/coverage.tested.info
@@ -29,3 +30,7 @@ hardware/enclosure/*.stl
 
 # Pulled ride logs (raw capture data, not source)
 /rides/
+
+# macOS Finder metadata. Covered by a global gitignore on some machines but
+# not all, so it belongs here too.
+.DS_Store

@@ -9,7 +9,6 @@
 #include "esp_lcd_mipi_dsi.h"
 #include "esp_ldo_regulator.h"
 #include "esp_vfs_fat.h"
-#include "usb/usb_host.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "esp_lcd_jd9365.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_xc.h"
@@ -27,7 +26,6 @@ static lv_indev_t *disp_indev = NULL;
 
 sdmmc_card_t *bsp_sdcard = NULL; // Global uSD card handler
 static bool i2c_initialized = false;
-static TaskHandle_t usb_host_task; // USB Host Library task
 static esp_lcd_touch_handle_t tp = NULL;
 static esp_lcd_panel_handle_t panel_handle = NULL; // LCD panel handle
 static esp_lcd_panel_io_handle_t io_handle = NULL;
@@ -682,7 +680,6 @@ esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
     const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
 
     audio_codec_i2c_cfg_t i2c_cfg = {
-        .port = BSP_I2C_NUM,
         .addr = ES8311_CODEC_DEFAULT_ADDR,
         .bus_handle = i2c_handle,
     };
@@ -697,15 +694,10 @@ esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
     es8311_codec_cfg_t es8311_cfg = {
         .ctrl_if = i2c_ctrl_if,
         .gpio_if = gpio_if,
-        .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC,
-        .pa_pin = BSP_POWER_AMP_IO,
-        .pa_reverted = false,
-        .master_mode = false,
-        .use_mclk = true,
-        .digital_mic = false,
-        .invert_mclk = false,
-        .invert_sclk = false,
-        .hw_gain = gain,
+        .pa_cfg = {
+            .pa_pin = BSP_POWER_AMP_IO,
+            .hw_gain = gain,
+        },
     };
     const audio_codec_if_t *es8311_dev = es8311_codec_new(&es8311_cfg);
     BSP_NULL_CHECK(es8311_dev, NULL);
@@ -729,7 +721,6 @@ esp_codec_dev_handle_t bsp_audio_codec_microphone_init(void)
     assert(i2s_data_if);
 
     audio_codec_i2c_cfg_t i2c_cfg = {
-        .port = BSP_I2C_NUM,
         .addr = BSP_ES7210_CODEC_ADDR,
         .bus_handle = i2c_handle,
     };
@@ -1103,47 +1094,3 @@ esp_lcd_panel_handle_t bsp_display_get_panel_handle(void)
 }
 
 #endif // (BSP_CONFIG_NO_GRAPHIC_LIB == 0)
-
-static void usb_lib_task(void *arg)
-{
-    while (1) {
-        // Start handling system events
-        uint32_t event_flags;
-        usb_host_lib_handle_events(portMAX_DELAY, &event_flags);
-        if (event_flags & USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS) {
-            ESP_ERROR_CHECK(usb_host_device_free_all());
-        }
-        if (event_flags & USB_HOST_LIB_EVENT_FLAGS_ALL_FREE) {
-            ESP_LOGI(TAG, "USB: All devices freed");
-        }
-    }
-}
-
-esp_err_t bsp_usb_host_start(bsp_usb_host_power_mode_t mode, bool limit_500mA)
-{
-    //Install USB Host driver. Should only be called once in entire application
-    ESP_LOGI(TAG, "Installing USB Host");
-    const usb_host_config_t host_config = {
-        .skip_phy_setup = false,
-        .intr_flags = ESP_INTR_FLAG_LEVEL1,
-    };
-    BSP_ERROR_CHECK_RETURN_ERR(usb_host_install(&host_config));
-
-    // Create a task that will handle USB library events
-    if (xTaskCreate(usb_lib_task, "usb_lib", 4096, NULL, 10, &usb_host_task) != pdTRUE) {
-        ESP_LOGE(TAG, "Creating USB host lib task failed");
-        abort();
-    }
-
-    return ESP_OK;
-}
-
-esp_err_t bsp_usb_host_stop(void)
-{
-    usb_host_uninstall();
-    if (usb_host_task) {
-        vTaskSuspend(usb_host_task);
-        vTaskDelete(usb_host_task);
-    }
-    return ESP_OK;
-}

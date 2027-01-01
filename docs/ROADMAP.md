@@ -65,7 +65,8 @@ The first phase that touches the bike. Full detail:
   ([`../firmware/docs/rides/ride-3-plan.md`](../firmware/docs/rides/ride-3-plan.md));
   engine-off, engine-on and cold-start crank are all validated. The transceiver
   half is in service; the divider lanes are populated but unconnected at both ends
-  and their GPIOs are unassigned. **F1 is not yet installed** — see the deviation
+  and five GPIOs are assigned but not wiggle-confirmed. **F1 was installed
+  2026-07-31** — see the installation
   note in
   [`../firmware/docs/reference/bike-power-injection.md`](../firmware/docs/reference/bike-power-injection.md).
 - **Stage 4 — on-bike validated (2026-07-24).** The fabricated PCB does full
@@ -88,18 +89,26 @@ The first phase that touches the bike. Full detail:
 Take the stock cluster out and run standalone. Full detail:
 [`phases/phase3-cluster.md`](phases/phase3-cluster.md).
 
+- **Carrier PCB rev A — ordered 2026-12-26** (JLCPCB, five assembled): isolated
+  inputs, 12 V to 5 V supply, J1850 with a comparator receiver, fuel and battery
+  inputs, on one board that plugs into the display. **Nothing built or tested.**
+  Replaces both perfboards and closes the divider A/B question.
+  [`../hardware/pcb/rev-a/`](../hardware/pcb/rev-a/README.md)
 - **Read all 12-pin discrete signals** (turns, beam, oil, neutral, fuel). The
-  ×6 divider is identical hardware; **polarity is a per-line firmware flag** —
+  five discretes share a divider design; fuel needs its own front end.
+  **Polarity is a per-line firmware flag** —
   measure both states, never hard-code. Confirmed: neutral = **active-low**,
-  turns = **active-high**; high beam / oil / ignition still TBD.
+  turns and high beam = **active-high**, oil = **active-low** (2026-09-12);
+  ignition lane retired for the reserved fuel front end.
 - **Fuel:** the 2009 VRSC uses an **ultrasonic** sender (not on the bus) —
   needs a discrete tap + our own calibration; fallback is integrating the ECM's
   J1850 fuel-consumption ticks (`A8 83 10`).
 - **RX front end — add hysteresis** (comparator / Schmitt) for the permanent
   harness to cut the engine-EMI bad-CRC margin (the TX path is already clean).
   See [`../firmware/docs/reference/j1850-toggling-isr-candidate.md`](../firmware/docs/reference/j1850-toggling-isr-candidate.md).
-- **Enclosure:** parametric OpenSCAD case (`hardware/enclosure/`) — designed +
-  rendered, not yet printed. Conformal-coat, permanent install, keep the proxy
+- **Enclosure:** parametric OpenSCAD case (`hardware/enclosure/`) — designed,
+  rendered and **printed once (2026-09-12); the first iteration needs rework**
+  and its defect list is not yet written down. Conformal-coat, permanent install, keep the proxy
   box as a toolbox backup.
 
 ## Phase 4 — Polish & Daily Ride ◻
@@ -136,13 +145,68 @@ unit) — over a shared **contract** (a command seam + the versioned protocol in
 - **D — physical board split** ◻: separate engine + head-unit boards over CAN,
   only once a real second display exists.
 
+## Winter 2026-27: rev A
+
+The bike is laid up until summer 2027, so everything here is bench work.
+
+1. ⏳ Confirm JLCPCB's production file and parts placement
+   ([checklist](../hardware/pcb/rev-a/ordered-2026-12-26/README.md)).
+2. ◻ Firmware for rev A: new pins, claimed-pin guard, lanes into `vehicle_data`,
+   fuel and battery ADC, transmit only while KEY_ON reads 1.
+3. ◻ Harness parts (owner orders) and the adapter cable.
+4. ◻ Bench bring-up ([steps](../hardware/pcb/rev-a/BRINGUP.md)).
+5. ◻ Enclosure rework around the new board: 116.1 mm bore, M4 bolts, new depth.
+6. ◻ Summer 2027: on the bike beside the stock cluster first, then alone. Rev B after.
+
+Items 4, 6, 7, 8 and 9 below concern the perfboards that rev A replaces; they
+stay as the record, not as work to do. Fuel calibration and the shutdown tests
+carry over to rev A.
+
 ## Near-term open follow-ups
-1. **DTC — real non-zero code test** (unplug the IM → `U1255`).
+1. **DTC — real non-zero code test** (unplug the IM → `U1255`). The *procedure*
+   is now proven safe: the bike starts and runs with the IM unplugged
+   (2026-09-12). What is still unread is whether a code was **stored** — the
+   stock cluster shows none after reassembly, but stored codes need a scanner.
+   This board's DTC probe is that scanner.
 2. **DTC — clear-codes action** (service `14`, host-tested, not yet wired) + the
    **phone Diagnostics view**.
-3. **Stock-cluster removal** — U1255 / TSSM lockout checks with the stock IM out.
+3. ~~**Stock-cluster removal** — U1255 / TSSM lockout checks with the stock IM
+   out.~~ — **✅ CLOSED 2026-09-12. No lockout.** The motorcycle started
+   immediately with the stock IM unplugged and ran that way for a full session.
+   **IM simulation is sufficient; the stock cluster does not have to stay wired
+   in parallel.** This was Phase 3's largest unknown, because a bad answer would
+   have changed the install strategy rather than a component value. Session:
+   [`../firmware/docs/rides/onbike-session-2026-09-12-findings.md`](../firmware/docs/rides/onbike-session-2026-09-12-findings.md).
 4. **Phase-3 RX front end** — Schmitt/comparator for the engine-EMI bad-CRC rate.
+   **Now has a measured number behind it:** the bus dominant is 6.96–7.12 V, so
+   through the 10 kΩ/4.7 kΩ RX divider the GPIO sees **2.225–2.276 V against
+   VIH = 2.475 V** — a *negative* margin the receiver has been working through
+   all along. Interim option: re-value R2 to ~6.8 kΩ.
 5. **Ride 3 — map on-bike verification**.
+6. **Divider option B** — accept the Schottky-clamp + Rb 4.7 kΩ change for the
+   five discrete lanes, supported by measurement 2026-09-12, plus the oil-lane
+   pull-up it enables. Owner's call; nothing changed on the board yet.
+7. **Supply supervision — adopted 2026-09-13:** U_SUP **and** mandatory R_BLEED;
+   not alternatives. [Power BOM](schematics/bike-power-chain.bom.md) owns the
+   post-D2 monitor / pull-down-only mini560 EN requirement. `VERIFY:` topology,
+   dropout/hysteresis, module weakest-part ratings and six-lane **16 V** bleeder
+   qualification (existing 200 Ω table is **12.8 V**). No fitted rework asserted.
+8. **Cold-start confirmation — bench first:** with supervision and bleeder
+   implemented, power two lane inputs with 5 V off, then bring up 5 V, **ten
+   repetitions**. Then on-bike, hazards at key OFF → ON, **five to ten cycles**.
+   `VERIFY:` clean partial-rail startup. Not yet exercised; now a confirmation,
+   not an architecture gate. Stage 4 records why the bench version comes first.
+9. **Open bench/design tasks formerly only prose:** bare-divider unpowered-P4
+   3V3 injection check; fuel loading budget and supply-reference ADC route/range;
+   post-D2 waveform; reliable shutdown trigger and detection/flush/close/unmount
+   energy (100 ms J1850 silence fails; C_HOLD capacity preliminary, **35 V**);
+   rail-joint drop after heat cycle, module/D4 placement and case defects.
+   `VERIFY:` each before calling the corresponding implementation qualified.
+10. **Bike work remains despite no planned meter sessions:** #1 stored DTC and
+    #8 cold starts are deliberate tests. Log fuel calibration over tanks and
+    CRC behaviour under engine EMI; compare R2 4.7k/6.8k deliberately across
+    two rides with rework between. Ripple order, idle rpm, envelope cursors and
+    turn-edge rise time are non-gating observations, not completed measurements.
 
 ## Detail-doc index
 - **Phases:** [`../firmware/docs/plans/phase1-display-plan.md`](../firmware/docs/plans/phase1-display-plan.md) ·

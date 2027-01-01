@@ -58,7 +58,7 @@ firmware speak the same protocol on both platforms.
 ## Requirements
 
 - Android 16 (API 36) device or emulator
-- Android Studio (AGP 9.2 + Kotlin 2.3)
+- Android Studio (AGP 9.5 + Kotlin 2.5) with the Android 37.1 SDK platform
 - JDK 17 (the Robolectric test task self-selects JDK 21 via the toolchain)
 
 ## UI architecture
@@ -83,9 +83,8 @@ destinations:
   write-back (`ui/SettingsScreen.kt`).
 - **History** — trips + economy trends (`ui/HistoryScreen.kt`, placeholder).
 
-Version note: material3 is pinned to `1.5.0-alpha18` (newest Expressive
-alpha still on the Compose 1.11 line — 1.5.0-alpha20+ / Compose 1.12 need
-compileSdk 37; see `gradle/libs.versions.toml`).
+Version note: every Compose artifact, material3 1.5.0 included, comes from the BOM
+in `gradle/libs.versions.toml`. Compose 1.13 compiles against API 37.1.
 
 ## Build + run
 

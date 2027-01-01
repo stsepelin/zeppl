@@ -124,6 +124,25 @@ res(10,6,13,6,"R1 10k",GRN); node(13,6,"NODE_B")
 res(13,6,13,9,"R2 4.7k",GRN); jump(13,9,13,11,BLU)     # R1 & R2 SHARE NODE_B (13,6) — shifted LEFT so RX goes straight into the comb
 node(13,6,"RX",dx=0.25,dy=-0.55,col="#c9b6ff")
 
+# ===== DESIGN STATE 2026-09-12 =====
+# Rb is drawn at 4.7k (option B, proposed 2026-09-12; owner acceptance pending).
+# THE BOARD STILL CARRIES 2.7k -
+# this is the target, not the as-built.
+#
+# The six Dz 3V3 zeners were rejected and removed. Option B replaces them with
+# a 1N5819 to 3V3 per lane - but NOT in the same holes: Dz terminated on the
+# col-18 GND rail, and a Schottky clamp has to reach 3V3, which does not exist
+# anywhere on this board. THE 3V3 ROUTE IS NOT ASSIGNED and is deliberately
+# not invented here. The old clamp holes are empty and no diode route is drawn.
+#
+# The OIL lane (G5) additionally needs a PULL-UP, ~4.7k from the row-1 +12V
+# rail to its input: IM pin 9 is a bare switch to ground whose pull-up lived
+# inside the stock cluster. Electrically it is in discrete_divider.py; its
+# HOLE PLACEMENT IS NOT ASSIGNED and is not drawn here for the same reason.
+#
+# Lane G6 is no longer "ignition" - comb hole (15,24) is the FUEL sender
+# (IM pin 11, GPIO 22 / ADC1), and fuel does NOT use this divider geometry.
+#
 # ===== GND rail down the RIGHT edge (col18) + P4 comb at col15 (3-hole room for the 3V3 clamps) =====
 ax.plot([X(18),X(18)],[Y(11),Y(24)],color=BLU,lw=4.2,solid_capstyle="round",zorder=2)   # right-edge GND rail (fed from transceiver rail @ row11)
 # comb shell drawn as a light BACKGROUND (low zorder) so the RX/TX wires that meet the pins stay visible
@@ -132,10 +151,10 @@ ax.add_patch(FancyBboxPatch((X(15)-0.42,Y(24)-0.45),0.84,(Y(6)-Y(24))+0.9,boxsty
 # WARNING: the integers here are PERFBOARD ROWS, not GPIO numbers, and C_GPIO is
 # a colour. Rows 20/22/24 coincide with real claimed pins (20 = J1850 RX,
 # 22 = reserved fuel ADC, 24 = J1850 TX) - do not read them as assignments. The
-# six divider GPIOs are unassigned; see PINS.md and j1850_signal_board.md.
+# five discrete GPIOs are assigned but not wiggle-confirmed; see PINS.md.
 comb_pins=[("RX·GP20",6,GRN),("TX",8,PUR),("GND",11,BLU),
            ("t-L",12,C_GPIO),("t-R",14,C_GPIO),("beam",16,C_GPIO),
-           ("neu",20,C_GPIO),("oil",22,C_GPIO),("ign",24,C_GPIO)]
+           ("neu",20,C_GPIO),("oil",22,C_GPIO),("fuel",24,C_GPIO)]
 jump(12,8,15,8,PUR,1.5)                             # TX node(12,8) -> comb(15,8) STRAIGHT; (13,8) passes UNDER R2 body
 jump(13,6,15,6,GRN,1.5)                             # RX NODE_B(13,6) -> comb(15,6) STRAIGHT (no bend)
 for lab,r,co in comb_pins:
@@ -150,31 +169,35 @@ jump(18,2,18,1,RED,1.6)      # +12V out -> +12V rail (extended to col18)
 jump(18,4,18,11,BLU,1.5)
 
 # ===== 6 dividers — GND on the RIGHT edge; middle carries only thin input wires =====
-# Each lane: thin input wire -> Ra 10k -> node -> output to comb. Rb (2k7) lies HORIZONTAL in the
-# empty gap row next to the lane and hops to the right GND rail; 3V3 is a clamp right at the connector.
+# Each lane: thin input wire -> Ra 10k -> node -> output to comb. Target Rb (4.7k) lies HORIZONTAL in the
+# empty gap row next to the lane and hops to the right GND rail.
+#
+# The six Dz 3V3 clamps were removed 2026-07-31. D_p/D_n and R_bleed routing
+# is unassigned; this proposed layout is not a completed option-B build map.
 # two 3-pin screw terminals on the LEFT — PITCH-2 (pins every other hole), lanes aligned
 screw([(1,12,"t-L","#2da44e"),(1,14,"t-R","#2da44e"),(1,16,"beam","#2da44e")],"3p harness A",2.2,-10.6,vert=True)
-screw([(1,20,"neu","#2da44e"),(1,22,"oil","#2da44e"),(1,24,"ign","#2da44e")],"3p harness B",2.2,-25.4,vert=True)
+screw([(1,20,"neu","#2da44e"),(1,22,"oil","#2da44e"),(1,24,"fuel","#2da44e")],"3p harness B",2.2,-25.4,vert=True)
 
 def lane(g,rr,gap):
     jump(1,rr,8,rr,"#2da44e",1.2)                      # thin input wire: screw -> Ra
     res(8,rr,11,rr,"10k",TEAL,loff=(0,-0.55),fs=4.2)   # Ra 10k, node at col11
     node(11,rr)
     jump(11,rr,15,rr,C_GPIO,1.4)                        # node -> comb pin (output, col15)
-    jump(15,rr,16,rr,"#8a6d3b",1.1)                     # comb pin -> zener via a short jumper (like the Rb; keeps the pin hole free)
-    zen(16,rr,18,rr,"3V3",loff=(-0.5,0.34),fs=4)        # 3V3 clamp: band/cathode at col16, anode -> GND rail(18)
     jump(11,rr,11,gap,TEAL,1.1)                         # node -> gap row
-    res(11,gap,14,gap,"2k7",TEAL,loff=(0,0.42),fs=3.8) # Rb HORIZONTAL in the gap row (body clear of the comb col)
+    res(11,gap,14,gap,"4.7k",TEAL,loff=(0,0.42),fs=3.8) # Rb HORIZONTAL in the gap row (body clear of the comb col)
     jump(14,gap,18,gap,BLU,1.1)                         # Rb -> right GND rail (thin wire under the header)
 
 DECKA=[("G1",12,13),("G2",14,15),("G3",16,17)]   # gap row BELOW each lane
-DECKB=[("G4",20,19),("G5",22,21),("G6",24,23)]   # gap row ABOVE each lane
+DECKB=[("G4",20,19),("G5",22,21)]   # gap row ABOVE each lane
 for g,rr,gap in DECKA+DECKB: lane(g,rr,gap)
 
-ax.text(9,1.3,"Zeppl signal board v4 (18×24) — J1850 transceiver + 6× 12V dividers → single P4 comb",ha="center",fontsize=10.5,fontweight="bold")
-ax.text(9,0.62,"GND rail down the right edge · Rb in the gaps · zener clamps via a jumper at the connector · inputs 2×3p on the left",
+ax.text(9,-18.1,"B proposed; R_bleed mandatory, 200Ω/¼W candidate. VERIFY 16V envelope + routing; no 3V3 wire fitted",ha="center",fontsize=5.5,color="#9a6700")
+ax.text(9,-23.7,"FUEL RESERVED — OPEN CIRCUIT: isolate old G6 before use",ha="center",fontsize=6,fontweight="bold")
+ax.text(9,-24.1,"VERIFY high-Z front end; do not wire IM-11 through Ra/Rb",ha="center",fontsize=5.5)
+ax.text(9,1.3,"Zeppl signal board v4 (18×24) — proposed rework: 5 discretes + reserved fuel",ha="center",fontsize=10.5,fontweight="bold")
+ax.text(9,0.62,"Rb 4.7k TARGET; built board still 2.7k bare · Dz REMOVED · oil Rpu 4.7k proposed, placement unassigned",
         ha="center",fontsize=6.0,color="#666")
-ax.text(9,0.05,"P4: RX=GPIO20 · TX=J1850 drive · GND · 6 outputs = turn-L/R, beam, neu, oil, ign (free header GPIOs — assign and confirm via wiggle test, PINS.md) · BUS=IM pin7",
+ax.text(9,0.05,"P4: RX=GPIO20 · TX=J1850 drive · GND · outputs = turn-L/R 47/52, beam 48, neu 30, oil 46 (wiggle-confirm, PINS.md) + fuel=GPIO22 ADC on its OWN high-Z front end · BUS=IM pin7",
         ha="center",fontsize=5.4,color="#888")
 
 plt.tight_layout()

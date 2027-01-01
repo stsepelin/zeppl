@@ -49,7 +49,7 @@ firmware/
 
 - **MCU**: ESP32-P4 dual-core RISC-V @ 360 MHz, **silicon rev v1.3** (see
   `docs/ble-bringup-bisect.md` for why the silicon rev matters)
-- **ESP-IDF**: v6.0.1 (`esp-15.2.0_20251204` toolchain, GCC 15.2 / binutils 2.45)
+- **ESP-IDF**: v6.1.1 (`esp-15.2.0_20251204` toolchain, GCC 15.2 / binutils 2.45)
 - **LVGL**: 9.x via `lvgl/lvgl` managed component
 - **BSP**: Waveshare `esp32_p4_wifi6_touch_lcd_xc` (under `components/`)
 - **BLE controller**: ESP32-C6 coprocessor, talked to via SDIO (esp_hosted)
@@ -66,7 +66,7 @@ the LVGL stub. See `docs/ARCHITECTURE.md` for the testing model.
 
 CI runs the same gate via `.github/workflows/host-tests.yml`. Firmware
 itself is built in `.github/workflows/firmware-build.yml` against the
-`espressif/idf:v6.0.1` container.
+`espressif/idf:v6.1.1` container.
 
 ## Working notes
 

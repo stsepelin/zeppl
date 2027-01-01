@@ -12,7 +12,8 @@ Three top-level components, one git tree:
   over the GATT link. Build notes are in `companion/README.md`.
 - **`hardware/`** — physical build. `hardware/enclosure/` is the
   parametric OpenSCAD case for the round display (Phase 3). Build/print
-  notes are in `hardware/enclosure/README.md`.
+  notes are in `hardware/enclosure/README.md`. `hardware/pcb/rev-a/` is the
+  KiCad carrier board that plugs into the display.
 
 Cross-system docs live at the repo root in `docs/`:
 - `PROJECT-BRIEF.md` — what this project is, current status.
@@ -76,6 +77,28 @@ policy scope, inside `firmware/test_apps/host/`), and
 
 Firmware-specific conventions (caches on every widget setter, V-Rod
 palette, JBM Bold font discipline, etc.) are in `firmware/CLAUDE.md`.
+
+## Hardware state — the six 12V discrete lanes
+
+Orientation only; the reasoning lives in
+[`docs/schematics/j1850_signal_board.md`](docs/schematics/j1850_signal_board.md),
+"DECIDED 2026-12-25".
+
+- **Custom PCB rev A: ordered from JLCPCB 2026-12-26, five assembled; nothing
+  built or tested yet.** Optocoupler inputs for the five discretes, protected 12 V
+  to 5 V supply, J1850, fuel input. The interim DFR0911 modules are **dropped**.
+  Design and accepted risks: `hardware/pcb/rev-a/README.md`; exact files sent:
+  `ordered-2026-12-26/` there (never overwrite); first power-up: `BRINGUP.md`.
+  The board is generated: edit the scripts, run `check.sh` then `check_board.sh`.
+- **The firmware does not match rev A yet** (TX, turn L, beam and oil pins moved);
+  pin table in the rev A README. Do not join the boards with today's firmware.
+- The dividers stay on the board **unconnected** (`Ra` 10k / `Rb` 2.7k, ratio
+  measured 0.2120). Do not wire them to the P4.
+- The fuel input belongs to the custom PCB rev A (100k / 100k / 330 nF); only its
+  litres calibration waits for rides. The RX `R2` change is deferred.
+- **`Dz` stays a reserved designator.** The 3V3 zeners were rejected by
+  measurement (2026-07-31); do not re-add them.
+- The bike is laid up until summer 2027: no on-bike measurement before then.
 
 ## Process gotchas
 
