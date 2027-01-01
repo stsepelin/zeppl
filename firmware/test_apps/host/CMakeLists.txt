@@ -63,6 +63,8 @@ add_library(vrod_pure STATIC
     ${MAIN_DIR}/display/gps/gps_source.c
     ${MAIN_DIR}/display/map/map_cells.c
     ${MAIN_DIR}/display/map/map_tile_msg.c
+    ${MAIN_DIR}/display/map/map_view.c
+    ${MAIN_DIR}/display/map/nav_msg.c
     external/freertos_stub/freertos_stub.c
     external/lvgl_tick_stub/lv_tick_stub.c
 )
@@ -160,6 +162,8 @@ add_unit_test(test_nmea)
 add_unit_test(test_gps_source)
 add_unit_test(test_map_cells)
 add_unit_test(test_map_tile_msg)
+add_unit_test(test_map_view)
+add_unit_test(test_nav_msg)
 
 # Widget cache-regression tests link against the LVGL stub.
 function(add_widget_test name)
@@ -185,6 +189,17 @@ add_executable(test_map_store tests/test_map_store.c tests/test_runner.c
     ${MAIN_DIR}/display/map/map_store.c ${MAIN_DIR}/display/map/map_tile.c)
 target_link_libraries(test_map_store PRIVATE vrod_widgets unity)
 add_test(NAME test_map_store COMMAND test_map_store)
+
+add_executable(test_nav_store tests/test_nav_store.c tests/test_runner.c
+    ${MAIN_DIR}/display/map/nav_store.c)
+target_link_libraries(test_nav_store PRIVATE vrod_widgets unity)
+add_test(NAME test_nav_store COMMAND test_nav_store)
+
+add_executable(test_map_render tests/test_map_render.c tests/test_runner.c
+    ${MAIN_DIR}/display/map/map_render.c ${MAIN_DIR}/display/map/map_tile.c)
+target_include_directories(test_map_render PRIVATE ${MAIN_DIR}/display/map)
+target_link_libraries(test_map_render PRIVATE vrod_widgets unity)
+add_test(NAME test_map_render COMMAND test_map_render)
 
 # world.hdr manifest reader: also allocates, so regression-only (not in the gate).
 add_executable(test_map_world tests/test_map_world.c tests/test_runner.c

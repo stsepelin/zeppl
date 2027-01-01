@@ -101,6 +101,9 @@ add_executable(vrod_sim
     ${MAIN_DIR}/display/map/map_store.c
     ${MAIN_DIR}/display/map/map_cells.c
     ${MAIN_DIR}/display/map/map_world.c
+    ${MAIN_DIR}/display/map/map_view.c
+    ${MAIN_DIR}/display/map/nav_msg.c
+    ${MAIN_DIR}/display/nav_banner.c
     ${MAIN_DIR}/display/screen_map.c
 
     ${MAIN_DIR}/engine/simulator/drive_model.c
@@ -168,6 +171,9 @@ add_executable(map_perf EXCLUDE_FROM_ALL
     ${MAIN_DIR}/display/map/map_store.c
     ${MAIN_DIR}/display/map/map_cells.c
     ${MAIN_DIR}/display/map/map_world.c
+    ${MAIN_DIR}/display/map/map_view.c
+    ${MAIN_DIR}/display/map/nav_msg.c
+    ${MAIN_DIR}/display/nav_banner.c
     ${MAIN_DIR}/display/settings/settings.c
     ${MAIN_DIR}/display/units.c
     ${MAIN_DIR}/display/widget_util.c
@@ -176,6 +182,7 @@ add_executable(map_perf EXCLUDE_FROM_ALL
     ${MAIN_DIR}/display/widgets/rpm_bar.c
     ${MAIN_DIR}/display/widgets/rpm_scale.c
     ${MAIN_DIR}/display/widgets/warning_lights.c
+    external/freertos_shim/freertos_shim.c
     ${FONT_SOURCES}
 )
 target_include_directories(map_perf PRIVATE

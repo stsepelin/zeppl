@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 
 /** Runs the throughput test and holds its latest result. Observable singleton like [DtcState]. */
 object LinkTestState {
+    const val TIMEOUT_MS = 90_000L
+
     var running: Boolean by mutableStateOf(false)
         private set
     var timedOut: Boolean by mutableStateOf(false)
@@ -29,6 +31,8 @@ object LinkTestState {
     }
 
     fun apply(r: LinkTestCodec.Result) {
+        if (!running) return
+        if (SystemClock.uptimeMillis() - startedAtMs > TIMEOUT_MS) return timeout()
         running = false
         result = r
     }

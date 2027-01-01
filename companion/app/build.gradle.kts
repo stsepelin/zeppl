@@ -22,6 +22,9 @@ android {
         versionCode   = 1
         versionName   = "0.1.0"
 
+        // Every phone with Android 16 is arm64; the map library is 10 MB per ABI.
+        ndk { abiFilters += "arm64-v8a" }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -85,6 +88,8 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.maplibre)
+    implementation(libs.okhttp) // the map's own HTTP client, to set its User-Agent
     debugImplementation(libs.androidx.compose.ui.tooling.preview)
 
     testImplementation(libs.junit)

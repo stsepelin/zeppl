@@ -91,7 +91,7 @@
 
 // GPIO46-48 are powered from VDD_IO_5, which only sd_mount() switches on. In a
 // build that never mounts the card they read a dead pin, not a level.
-#if CONFIG_VROD_RIDE_LOG || CONFIG_VROD_MAP_SD
+#if CONFIG_VROD_RIDE_LOG || (CONFIG_VROD_MAP_SD && !CONFIG_VROD_MAP_PHONE)
 #define VROD_PIN_UNPOWERED(p) 0
 #else
 #define VROD_PIN_UNPOWERED(p) ((p) >= 46 && (p) <= 48)

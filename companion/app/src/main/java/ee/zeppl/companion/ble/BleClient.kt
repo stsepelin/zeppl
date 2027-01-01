@@ -37,6 +37,7 @@ import java.util.UUID
 class BleClient(
     private val appContext: Context,
     private val onMapRequest: (List<TileId>) -> Unit,
+    private val onLinkDown: () -> Unit = {},
     /**
      * Invoked on the binder thread (Android's default for GATT callbacks)
      * when a decoded cluster→phone command arrives. The caller is
@@ -57,6 +58,10 @@ class BleClient(
     private val writeQueue  = ArrayDeque<ByteArray>()
     private val bulkQueue   = ArrayDeque<ByteArray>()   // sent only while writeQueue is empty
     private var writing     = false
+
+    /** The longest write the link takes: the MTU less the 3-byte ATT header. */
+    @Volatile var maxFrame = DEFAULT_MTU - 3
+        private set
     // Held between "services discovered, pairing kicked off" and "bond
     // completed" so we can finish TX subscription once the link is authenticated.
     private var pendingTxChar: BluetoothGattCharacteristic? = null
@@ -148,6 +153,7 @@ class BleClient(
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             Log.i(TAG, "mtu=$mtu status=$status — discovering services")
+            if (status == BluetoothGatt.GATT_SUCCESS) maxFrame = mtu - 3
             g.discoverServices()
         }
 
@@ -330,6 +336,9 @@ class BleClient(
 
     @Synchronized
     fun writeBulk(frames: List<ByteArray>) {
+        // The cluster asks again when the link is slow; the same tile may still be waiting here.
+        val last = frames.lastOrNull() ?: return
+        if (last[0] == MapTileCodec.CHUNK_TYPE && bulkQueue.any { it.contentEquals(last) }) return
         bulkQueue.addAll(frames)
         if (!writing) pump()
     }
@@ -368,6 +377,7 @@ class BleClient(
 
     @Synchronized
     private fun clearWrites() {
+        onLinkDown()
         writeQueue.clear()
         bulkQueue.clear()
         writing = false
@@ -482,6 +492,7 @@ class BleClient(
 
     private companion object {
         const val TAG = "BleClient"
+        const val DEFAULT_MTU = 23
         // Client Characteristic Configuration Descriptor — the standard
         // 0x2902 UUID. Writing ENABLE_NOTIFICATION_VALUE here tells the
         // peripheral to start pushing notifications on the parent char.

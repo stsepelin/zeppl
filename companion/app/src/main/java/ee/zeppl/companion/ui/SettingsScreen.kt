@@ -135,7 +135,7 @@ fun SettingsScreen(onConfigureApps: () -> Unit) {
                     ) { Text("Allow location") }
                 }
                 Text(
-                    "Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. The phone downloads the area around you and sends it to the cluster.",
+                    "Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. Unless the cluster reads its map from an SD card, the phone downloads the area around you and sends it over.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -11,6 +11,7 @@
 #include "map_render.h"
 #include "map_source.h"
 #include "map_tile.h"
+#include "map_view.h"
 #include "screen_map.h"
 #include "settings.h"
 
@@ -28,7 +29,8 @@
 #define STEP       0.08   // route points per frame, as in the simulator
 #define FRAMES_MAX 12800  // PTS_MAX / STEP
 
-static double   s_lat[PTS_MAX], s_lon[PTS_MAX];
+static map_painter_t *s_painter;
+static double         s_lat[PTS_MAX], s_lon[PTS_MAX];
 static int      s_npts;
 static uint32_t s_ns[FRAMES_MAX];
 
@@ -88,14 +90,14 @@ static void route_at(int frame, int zoom, double *tx, double *ty, double *headin
 // Every tile once: the work done when a tile first scrolls into view.
 static void bench_tiles(const map_tileset_t *ts)
 {
-    static uint16_t px[TILE_PX * TILE_PX];
+    static uint16_t px[(TILE_PX + 1) * (TILE_PX + 1)];
     uint64_t        hash = 14695981039346656037ull;
     int             n    = ts->ntiles < FRAMES_MAX ? ts->ntiles : FRAMES_MAX;
     for (int i = 0; i < n; i++) {
         uint64_t t0 = now_ns();
-        map_render_tile_data(px, TILE_PX, &ts->tiles[i]);
+        map_render_tile_data(s_painter, px, TILE_PX, &ts->tiles[i]);
         s_ns[i] = (uint32_t)(now_ns() - t0);
-        hash    = hash_px(hash, px, TILE_PX * TILE_PX);
+        hash    = hash_px(hash, px, (TILE_PX + 1) * (TILE_PX + 1));
     }
     report("tile", n, hash);
 }
@@ -111,14 +113,15 @@ static void bench_uncached(const map_tileset_t *ts, int frames)
         double tx, ty, heading;
         route_at(i, ts->zoom, &tx, &ty, &heading);
         uint64_t t0 = now_ns();
-        map_render_rgb565(px, MAP_W, MAP_H, ts, tx, ty, TILE_PX);
+        map_render_rgb565(s_painter, px, MAP_W, MAP_H, ts, tx, ty, TILE_PX);
         s_ns[n++] = (uint32_t)(now_ns() - t0);
         hash      = hash_px(hash, px, MAP_W * MAP_H);
     }
     report("uncached", n, hash);
 }
 
-static void bench_route(const char *name, lv_obj_t *screen, int zoom, int frames, bool heading_up)
+static void bench_route(const char *name, lv_obj_t *screen, int zoom, int frames, bool heading_up,
+                        double map_zoom)
 {
     vehicle_data_t vd = {.gear = GEAR_3, .speed_mph = 45, .rpm = 4000, .engine_temp_c = 85};
     settings_t     settings;
@@ -130,7 +133,8 @@ static void bench_route(const char *name, lv_obj_t *screen, int zoom, int frames
         double tx, ty, heading;
         route_at(i, zoom, &tx, &ty, &heading);
         uint64_t t0    = now_ns();
-        bool     drawn = screen_map_render(tx, ty, TILE_PX, heading_up ? heading : -1.0);
+        bool     drawn = screen_map_render(&(map_view_t){
+            .tx = tx, .ty = ty, .heading_deg = heading_up ? heading : -1.0, .zoom = map_zoom});
         uint64_t dt    = now_ns() - t0;
         if (!drawn)
             continue;
@@ -164,14 +168,16 @@ int main(int argc, char **argv)
     }
     int frames = (int)((s_npts - 1) / STEP);
 
+    s_painter = map_painter_create();
     lv_init();
     lv_display_create(800, 800);
     map_source_t *src    = map_source_from_tileset(ts, true);
     lv_obj_t     *screen = screen_map_create(src, 800, 800);
 
     // heading-up first: it is the riding default, and it starts on a cold cache.
-    bench_route("heading-up", screen, ts->zoom, frames, true);
-    bench_route("north-up", screen, ts->zoom, frames, false);
+    bench_route("heading-up", screen, ts->zoom, frames, true, 1.0);
+    bench_route("zoomed-out", screen, ts->zoom, frames, true, MAP_ZOOM_MIN);
+    bench_route("north-up", screen, ts->zoom, frames, false, 1.0);
     bench_tiles(ts);
     bench_uncached(ts, frames);
     return 0;

@@ -125,15 +125,17 @@ object Protocol {
     /**
      * Rider GPS position for the map view. Mirrors `PHONE_EVT_LOCATION`:
      * i32 lat_e7, i32 lon_e7, u16 heading_cd (centidegrees, [HEADING_UNKNOWN]
-     * when stationary). Degrees are scaled by 1e7 to fit fixed-point.
+     * when stationary), u16 speed in cm/s. Degrees are scaled by 1e7 to fit
+     * fixed-point.
      */
-    fun encodeLocation(latDeg: Double, lonDeg: Double, headingCd: Int): ByteArray {
-        val buf = ByteBuffer.allocate(3 + 10).order(ByteOrder.LITTLE_ENDIAN)
+    fun encodeLocation(latDeg: Double, lonDeg: Double, headingCd: Int, speedCms: Int): ByteArray {
+        val buf = ByteBuffer.allocate(3 + 12).order(ByteOrder.LITTLE_ENDIAN)
         buf.put(TYPE_LOCATION)
-        buf.putShort(10)
+        buf.putShort(12)
         buf.putInt(Math.round(latDeg * 1e7).toInt())
         buf.putInt(Math.round(lonDeg * 1e7).toInt())
         buf.putShort(headingCd.toShort())
+        buf.putShort(speedCms.coerceIn(0, 0xFFFF).toShort())
         return buf.array()
     }
 
@@ -228,7 +230,7 @@ object Protocol {
      * half — sanitize already drops non-renderable codepoints, but
      * Cyrillic is still 2-byte UTF-8.
      */
-    private fun truncatedUtf8(s: String, max: Int): ByteArray {
+    internal fun truncatedUtf8(s: String, max: Int): ByteArray {
         val raw = s.toByteArray(Charsets.UTF_8)
         if (raw.size <= max - 1) return raw
         var cut = max - 1

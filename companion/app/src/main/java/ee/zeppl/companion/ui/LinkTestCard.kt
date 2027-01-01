@@ -17,13 +17,11 @@ import ee.zeppl.companion.ble.LinkTestCodec
 import ee.zeppl.companion.ble.LinkTestState
 import kotlinx.coroutines.delay
 
-private const val TIMEOUT_MS = 90_000L
-
 @Composable
 fun LinkTestCard() {
     LaunchedEffect(LinkTestState.running) {
         if (LinkTestState.running) {
-            delay(LinkTestState.startedAtMs + TIMEOUT_MS - SystemClock.uptimeMillis())
+            delay(LinkTestState.startedAtMs + LinkTestState.TIMEOUT_MS - SystemClock.uptimeMillis())
             LinkTestState.timeout()
         }
     }

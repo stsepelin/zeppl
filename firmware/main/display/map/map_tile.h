@@ -15,7 +15,8 @@ typedef struct {
     uint8_t         type;   // 0 = polyline (stroke), 1 = polygon (fill)
     uint8_t         style;  // index into map_style.h
     uint16_t        npts;
-    const uint16_t *xy;  // npts interleaved (x,y) pairs; points into `raw`
+    const int16_t  *xy;  // npts interleaved (x,y) pairs, a little outside 0..4096 at the
+                         // edges of a tile from the phone; points into `raw`
 } map_feature_t;
 
 typedef struct {

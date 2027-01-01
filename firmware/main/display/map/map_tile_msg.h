@@ -37,6 +37,13 @@ bool map_tile_chunk_parse(const uint8_t *buf, size_t len, map_tile_chunk_t *out)
 // 0 if `n` is out of range. `out` must hold MAP_TILE_REQUEST_LEN bytes.
 size_t map_tile_request_encode(const map_tile_id_t *ids, int n, uint8_t *out);
 
+// The tile under the point requests are planned around: a little ahead of the rider,
+// or under them if `heading_deg` < 0 (unknown).
+map_tile_id_t map_tile_request_center(double cx, double cy, double heading_deg);
+
+// Whether a request planned around `center` would consider `id`.
+bool map_tile_in_reach(map_tile_id_t center, map_tile_id_t id);
+
 // Pick the missing tiles to ask for, nearest first, around a point a little ahead
 // of the rider. `heading_deg` < 0 = unknown. Returns how many were written to
 // `out` (at most MAP_TILE_REQUEST_MAX); 0 = everything in reach is here.

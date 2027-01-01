@@ -8,8 +8,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The cluster's map tiles, cut from OpenFreeMap vector tiles and kept on disk so a
@@ -18,7 +18,7 @@ import java.net.URL
  */
 class MapTileStore(
     private val dir: File,
-    private val fetch: (String) -> ByteArray = ::httpGet,
+    private val fetch: (String) -> ByteArray = Http::get,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val locks = Array(16) { Mutex() }
@@ -28,6 +28,8 @@ class MapTileStore(
 
     @Volatile private var template: String? = null
     @Volatile private var offlineUntil = 0L
+    private val failedUntil = ConcurrentHashMap<TileId, Long>()
+    private val downloads = AtomicInteger()
 
     /** One cluster tile, or null if it is neither stored nor reachable. */
     suspend fun tile(id: TileId): ByteArray? {
@@ -35,10 +37,18 @@ class MapTileStore(
         return group[id.y % ClusterTiles.SPLIT * ClusterTiles.SPLIT + id.x % ClusterTiles.SPLIT]
     }
 
-    /** Make sure a source tile is stored. */
-    suspend fun prefetch(parent: TileId) {
-        group(parent)
+    /** Whether [tile] can answer without the network. */
+    fun isStored(id: TileId): Boolean {
+        val parent = parentOf(id)
+        return synchronized(recent) { parent in recent } || isFresh(file(parent))
     }
+
+    /** Make sure a source tile is stored. False if it couldn't be fetched. */
+    suspend fun prefetch(parent: TileId): Boolean = isFresh(file(parent)) || group(parent) != null
+
+    private fun file(parent: TileId) = File(dir, "${parent.x}_${parent.y}")
+
+    private fun isFresh(file: File) = now() - file.lastModified() < MAX_AGE_MS
 
     /** Drop the oldest files once the store outgrows [MAX_DISK_BYTES]. */
     fun trim() {
@@ -54,28 +64,31 @@ class MapTileStore(
     private suspend fun group(parent: TileId): List<ByteArray>? =
         locks[Math.floorMod(parent.hashCode(), locks.size)].withLock {
             synchronized(recent) { recent[parent] }?.let { return it }
-            val file = File(dir, "${parent.x}_${parent.y}")
+            val file = file(parent)
             val stored = read(file)
-            val fresh = stored != null && now() - file.lastModified() < MAX_AGE_MS
-            val group = if (fresh) stored else download(parent)?.also { write(file, it) } ?: stored
-            if (group != null) synchronized(recent) { recent[parent] = group }
-            group
+            val current = if (stored != null && isFresh(file)) stored else download(parent)?.also { write(file, it) }
+            if (current != null) synchronized(recent) { recent[parent] = current }
+            current ?: stored
         }
 
     private fun download(parent: TileId): List<ByteArray>? {
-        if (now() < offlineUntil) return null
+        if (now() < maxOf(offlineUntil, failedUntil[parent] ?: 0L)) return null
         return try {
             val t = template ?: JSONObject(String(fetch(INDEX_URL))).getJSONArray("tiles").getString(0)
                 .also { template = it }
             val url = t.replace("{z}", "${ClusterTiles.SOURCE_ZOOM}")
                 .replace("{x}", "${parent.x}").replace("{y}", "${parent.y}")
-            ClusterTiles.cut(fetch(url), parent.x, parent.y)
+            ClusterTiles.cut(fetch(url), parent.x, parent.y).also { failedUntil.remove(parent) }
         } catch (e: Exception) {
-            // No signal, a retired map version, or a tile that doesn't parse. Look the
-            // version up again next time, and don't hold up stored tiles meanwhile.
             Log.w(TAG, "map tile $parent: $e")
-            template = null
-            offlineUntil = now() + RETRY_MS
+            val unreachable = template == null || (e is IOException && (e as? HttpStatusException)?.code !in 400..428)
+            if (unreachable) {
+                offlineUntil = now() + RETRY_MS
+            } else {
+                // Only this tile, or a map version that has been retired: look that up again.
+                failedUntil[parent] = now() + FAILED_RETRY_MS
+                template = null
+            }
             null
         }
     }
@@ -97,6 +110,7 @@ class MapTileStore(
                 group.forEach { s.writeShort(it.size); s.write(it) }
             }
             if (!part.renameTo(file)) part.delete()
+            if (downloads.incrementAndGet() % TRIM_EVERY == 0) trim()
         } catch (e: IOException) {
             Log.w(TAG, "can't store ${file.name}: $e")
         }
@@ -108,22 +122,9 @@ class MapTileStore(
         private const val MAX_AGE_MS = 90L * 24 * 3600 * 1000
         private const val MAX_DISK_BYTES = 200L * 1024 * 1024
         private const val RETRY_MS = 5_000L
+        private const val FAILED_RETRY_MS = 60_000L
+        private const val TRIM_EVERY = 64
 
         fun parentOf(id: TileId) = TileId(id.x / ClusterTiles.SPLIT, id.y / ClusterTiles.SPLIT)
-
-        private fun httpGet(url: String): ByteArray {
-            val c = URL(url).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 5_000
-                c.readTimeout = 10_000
-                // Android's default names the phone model; the tile server has no use for it.
-                c.setRequestProperty("User-Agent", "map-tiles/1")
-                if (c.responseCode == 204) return ByteArray(0) // nothing there, e.g. open sea
-                if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
-                return c.inputStream.use { it.readBytes() }
-            } finally {
-                c.disconnect()
-            }
-        }
     }
 }

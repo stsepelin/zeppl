@@ -33,4 +33,11 @@ class MapTileCodecTest {
         assertNull(MapTileCodec.decodeRequest(bytes(0x43, 2, 0, 16, 1)))
         assertNull(MapTileCodec.decodeRequest(bytes(0x43, 9, 0, 16, 0)))
     }
+
+    @Test fun `chunks shrink to fit a smaller MTU`() {
+        val tile = ByteArray(1000) { it.toByte() }
+        val chunks = MapTileCodec.encodeTile(TileId(1, 2), tile, maxFrame = 182)
+        assertEquals(182, chunks.maxOf { it.size })
+        assertEquals(tile.toList(), chunks.flatMap { it.drop(16) })
+    }
 }

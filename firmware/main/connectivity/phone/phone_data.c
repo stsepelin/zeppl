@@ -53,7 +53,8 @@ static uint32_t s_shown_ms;
 // Latest GPS fix from the phone (PHONE_EVT_LOCATION). Guarded by s_mutex.
 static bool     s_loc_valid;
 static int32_t  s_loc_lat, s_loc_lon;
-static uint16_t s_loc_heading;
+static uint16_t s_loc_heading, s_loc_speed;
+static uint32_t s_loc_seq;
 static uint32_t s_loc_ms;
 
 void phone_data_init(void)
@@ -171,6 +172,8 @@ void phone_data_apply(const phone_event_t *evt)
         s_loc_lat     = evt->location.lat_e7;
         s_loc_lon     = evt->location.lon_e7;
         s_loc_heading = evt->location.heading_cd;
+        s_loc_speed   = evt->location.speed_cms;
+        s_loc_seq++;
         s_loc_ms      = lv_tick_get();
         break;
     case PHONE_EVT_CONFIG:
@@ -203,6 +206,8 @@ void phone_data_get_location(phone_location_t *out)
     out->lat_e7     = s_loc_lat;
     out->lon_e7     = s_loc_lon;
     out->heading_cd = s_loc_heading;
+    out->speed_cms  = s_loc_speed;
+    out->seq        = s_loc_seq;
     out->age_ms     = s_loc_valid ? (uint32_t)(lv_tick_get() - s_loc_ms) : 0xFFFFFFFFu;
     xSemaphoreGive(s_mutex);
 }

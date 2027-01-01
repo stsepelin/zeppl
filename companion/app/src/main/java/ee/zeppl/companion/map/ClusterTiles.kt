@@ -12,9 +12,18 @@ import kotlin.math.roundToInt
 object ClusterTiles {
     const val SOURCE_ZOOM = 14
     const val SPLIT = 1 shl (MapTileCodec.ZOOM - SOURCE_ZOOM)
-    val LAYERS = setOf("transportation", "water", "waterway")
+    val LAYERS = setOf("transportation", "water", "waterway", "landcover", "building")
 
     private const val EXTENT = 4096
+
+    /**
+     * How far lines and areas reach past their tile, as a share of it: half the widest
+     * road and its soft edge, which would otherwise be cut off along the border.
+     */
+    private const val MARGIN = 1.0 / 32
+
+    /** Smaller buildings, under about 60 m2 in Estonia, are only noise. */
+    private const val MIN_BUILDING = 6e-4
     private const val HEADER = 16
 
     /** The cluster's polygon fill takes no more points than this. */
@@ -25,6 +34,8 @@ object ClusterTiles {
     private const val STYLE_PRIMARY = 2
     private const val STYLE_MAJOR = 3
     private const val STYLE_WATER = 10
+    private const val STYLE_BUILDING = 11
+    private const val STYLE_GREEN = 12
 
     private class Shape(val isPolygon: Boolean, val style: Int, val points: IntArray) {
         val size get() = 4 + points.size * 2
@@ -44,6 +55,8 @@ object ClusterTiles {
     private fun style(f: VectorFeature): Int? = when (f.layer) {
         "water" -> if (f.isPolygon) STYLE_WATER else null
         "waterway" -> if (f.isPolygon || f.tags["brunnel"] == "tunnel") null else STYLE_WATER
+        "building" -> if (f.isPolygon) STYLE_BUILDING else null
+        "landcover" -> if (f.isPolygon && f.tags["class"] in setOf("wood", "grass")) STYLE_GREEN else null
         else -> if (f.isPolygon) null else when (f.tags["class"]) {
             "motorway", "trunk" -> STYLE_MAJOR
             "primary" -> STYLE_PRIMARY
@@ -53,10 +66,10 @@ object ClusterTiles {
         }
     }
 
-    /** Least important first out, so a dense tile loses driveways rather than failing. */
+    /** Least important first out, so a dense tile loses buildings rather than failing. */
     private fun fit(shapes: List<Shape>): List<Shape> {
         var left = shapes
-        for (drop in listOf(STYLE_MINOR, STYLE_WATER, STYLE_MID)) {
+        for (drop in listOf(STYLE_BUILDING, STYLE_GREEN, STYLE_MINOR, STYLE_WATER, STYLE_MID)) {
             if (HEADER + left.sumOf { it.size } <= MapTileCodec.MAX_TILE_BYTES) return left
             left = left.filter { it.style != drop }
         }
@@ -90,7 +103,7 @@ object ClusterTiles {
         return if (f.isPolygon) clipPolygons(local, style) else local.flatMap { clipLine(it, style) }
     }
 
-    private fun quantise(v: Double) = (v * EXTENT).roundToInt().coerceIn(0, EXTENT)
+    private fun quantise(v: Double) = (v.coerceIn(-MARGIN, 1 + MARGIN) * EXTENT).roundToInt()
 
     private fun clipLine(p: DoubleArray, style: Int): List<Shape> {
         val out = ArrayList<Shape>()
@@ -121,14 +134,14 @@ object ClusterTiles {
         return out
     }
 
-    /** Liang-Barsky against the unit square; null if the segment misses it. */
+    /** Liang-Barsky against the tile and its margin; null if the segment misses it. */
     private fun clipSegment(x0: Double, y0: Double, x1: Double, y1: Double): DoubleArray? {
         val dx = x1 - x0
         val dy = y1 - y0
         var t0 = 0.0
         var t1 = 1.0
         val p = doubleArrayOf(-dx, dx, -dy, dy)
-        val q = doubleArrayOf(x0, 1 - x0, y0, 1 - y0)
+        val q = doubleArrayOf(x0 + MARGIN, 1 + MARGIN - x0, y0 + MARGIN, 1 + MARGIN - y0)
         for (i in 0 until 4) {
             if (p[i] == 0.0) {
                 if (q[i] < 0) return null
@@ -157,6 +170,7 @@ object ClusterTiles {
         for (ring in rings) {
             val outer = signedArea(ring) > 0
             if (outer) flush()
+            if (style == STYLE_BUILDING && (!outer || signedArea(ring) / 2 < MIN_BUILDING)) continue
             val clipped = clipRing(ring)
             if (outer) outerVisible = clipped != null
             if (clipped == null || !outerVisible) continue
@@ -186,11 +200,11 @@ object ClusterTiles {
         return a
     }
 
-    /** Sutherland-Hodgman against the unit square, quantised; null if nothing is left. */
+    /** Sutherland-Hodgman against the tile and its margin, quantised; null if nothing is left. */
     private fun clipRing(ring: DoubleArray): List<Int>? {
         var p = ring
         for (edge in 0 until 4) {
-            p = clipEdge(p, axis = edge / 2, bound = (edge % 2).toDouble(), keepAbove = edge % 2 == 0)
+            p = clipEdge(p, axis = edge / 2, bound = if (edge % 2 == 0) -MARGIN else 1 + MARGIN, keepAbove = edge % 2 == 0)
             if (p.isEmpty()) return null
         }
         val out = ArrayList<Int>()

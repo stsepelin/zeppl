@@ -1,4 +1,5 @@
 #pragma once
+#include "map_render.h"
 #include "map_store.h"
 #include "map_tile.h"
 #include <stdbool.h>
@@ -43,11 +44,12 @@ bool map_source_covers(map_source_t *src, uint32_t tx, uint32_t ty);
 // something before the first GPS fix.
 void map_source_center(const map_source_t *src, double *tx, double *ty);
 
-// Rasterise tile (tx,ty) into `dst` (px*px RGB565), background-filled on a
+// Rasterise tile (tx,ty) into `dst` as map_render_tile_data does, background-filled on a
 // gap/miss. Encapsulates in-memory (parsed in RAM) vs streaming (read off SD on
 // demand) so the tile cache in screen_map.c is backing-store agnostic. False if the
 // tile may still arrive; map_source_has_arrived says when to draw it again.
-bool map_source_render_tile(map_source_t *src, uint16_t *dst, int px, uint32_t tx, uint32_t ty);
+bool map_source_render_tile(map_source_t *src, map_painter_t *painter, uint16_t *dst, int px,
+                            uint32_t tx, uint32_t ty);
 
 bool map_source_has_arrived(map_source_t *src, uint32_t tx, uint32_t ty);
 

@@ -14,7 +14,13 @@
 #define MAP_STYLE_WATER    10  // water fill
 #define MAP_STYLE_BUILDING 11  // building footprint fill
 
+#define MAP_STYLE_GREEN 12  // woods, grass and parks
+
 #define MAP_BG565 MAP_RGB565(0x10, 0x11, 0x16)
+
+// A dark rim around every road, which keeps close ones apart.
+#define MAP_CASING565 MAP_RGB565(0x08, 0x09, 0x0B)
+#define MAP_CASING_PX 1.5f
 
 typedef struct {
     uint16_t color;
@@ -26,17 +32,19 @@ static inline map_style_t map_style(uint8_t id)
 {
     switch (id) {
     case MAP_STYLE_MID:
-        return (map_style_t){MAP_RGB565(0x7A, 0x80, 0x8A), 6};
+        return (map_style_t){MAP_RGB565(0x8A, 0x91, 0x9D), 6};
     case MAP_STYLE_PRIMARY:
         return (map_style_t){MAP_RGB565(0xC9, 0xA2, 0x4B), 9};
     case MAP_STYLE_MAJOR:
         return (map_style_t){MAP_RGB565(0xE6, 0xB8, 0x4B), 12};
     case MAP_STYLE_WATER:
-        return (map_style_t){MAP_RGB565(0x1E, 0x33, 0x49), 0};
+        return (map_style_t){MAP_RGB565(0x1B, 0x3A, 0x5C), 2};
     case MAP_STYLE_BUILDING:
-        return (map_style_t){MAP_RGB565(0x26, 0x28, 0x2F), 0};
+        return (map_style_t){MAP_RGB565(0x22, 0x25, 0x2D), 0};
+    case MAP_STYLE_GREEN:
+        return (map_style_t){MAP_RGB565(0x14, 0x24, 0x1A), 0};
     case MAP_STYLE_MINOR:
     default:
-        return (map_style_t){MAP_RGB565(0x53, 0x57, 0x5E), 3};
+        return (map_style_t){MAP_RGB565(0x5E, 0x64, 0x6E), 4};
     }
 }

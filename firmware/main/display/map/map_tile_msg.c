@@ -1,6 +1,7 @@
 #include "map_tile_msg.h"
 
 #include <math.h>
+#include <stdlib.h>
 
 #define CHUNK_HEADER 16  // type + len + zoom + tx + ty + total + offset
 
@@ -59,14 +60,30 @@ size_t map_tile_request_encode(const map_tile_id_t *ids, int n, uint8_t *out)
     return 3u + payload;
 }
 
+static void look_ahead(double *cx, double *cy, double heading_deg)
+{
+    if (heading_deg < 0)
+        return;
+    double a = heading_deg * M_PI / 180.0;
+    *cx += LEAD * sin(a);
+    *cy -= LEAD * cos(a);
+}
+
+map_tile_id_t map_tile_request_center(double cx, double cy, double heading_deg)
+{
+    look_ahead(&cx, &cy, heading_deg);
+    return (map_tile_id_t){(uint32_t)fmax(cx, 0), (uint32_t)fmax(cy, 0)};
+}
+
+bool map_tile_in_reach(map_tile_id_t center, map_tile_id_t id)
+{
+    return abs((int)id.tx - (int)center.tx) <= REACH && abs((int)id.ty - (int)center.ty) <= REACH;
+}
+
 int map_tile_request_plan(double cx, double cy, double heading_deg, map_tile_have_fn have,
                           void *ctx, map_tile_id_t *out)
 {
-    if (heading_deg >= 0) {
-        double a = heading_deg * M_PI / 180.0;
-        cx += LEAD * sin(a);
-        cy -= LEAD * cos(a);
-    }
+    look_ahead(&cx, &cy, heading_deg);
     int    x0 = (int)floor(cx), y0 = (int)floor(cy);
     double dist[MAP_TILE_REQUEST_MAX];
     int    n = 0;

@@ -1,6 +1,7 @@
 #pragma once
 #include "lvgl.h"
 #include "map_source.h"
+#include "nav_msg.h"
 #include "settings.h"
 #include "vehicle_data.h"
 
@@ -13,12 +14,29 @@
 // `src` is borrowed for the screen's lifetime.
 lv_obj_t *screen_map_create(map_source_t *src, int w, int h);
 
-// Composite the map into an off-screen back buffer, centred on a fractional
-// tile coord. Blits cached tiles; call OFF the LVGL lock.
-// `heading_deg` < 0 keeps the map north-up; >= 0 (0 = north, clockwise) rotates
-// the map so that heading points up. Returns true if a new frame was produced
-// (false if neither the view nor the heading moved since the last call).
-bool screen_map_render(double center_tx, double center_ty, double heading_deg);
+typedef struct {
+    double tx, ty;       // the rider, as a fractional tile coordinate
+    double heading_deg;  // clockwise from north, drawn upwards; < 0 = unknown, north up
+    double zoom;         // 1 = a tile at its cached size; MAP_ZOOM_MIN..MAP_ZOOM_MAX
+} map_view_t;
+
+// Draw the map, route and rider into an off-screen back buffer; call OFF the LVGL
+// lock. Returns true if a new frame was produced (false if nothing moved).
+bool screen_map_render(const map_view_t *v);
+
+// Rasterising new tiles can be left to a second task: call set_worker once, before
+// rendering, then have that task call work() until it returns false, again and again.
+// The map source must allow reads from both. Without one, screen_map_render does it all.
+void screen_map_set_worker(void);
+bool screen_map_work(void);
+
+// Rows at the top of the map under an opaque banner, which needn't be drawn.
+void screen_map_set_covered(int rows);
+
+// The route to draw over the map, and how many of its points are already behind
+// the rider. Borrowed until the next call; n = 0 for none. Call from the task that
+// renders.
+void screen_map_set_route(const nav_point_t *pt, int n, int passed);
 
 // Show/hide the "off area" overlay - call when the rider's position is outside
 // the baked tiles, so a blank map is explained rather than just empty. Cached;

@@ -77,13 +77,28 @@ class ClusterTilesTest {
         val s = tiles[1].third.single()
         assertEquals(0, s.type)
         assertEquals(2, s.style)
-        assertEquals(listOf(0 to 2048, 4096 to 2048), s.points)
+        assertEquals(listOf(-128 to 2048, 4224 to 2048), s.points)
+    }
+
+    @Test fun `a road along a border reaches into the tile next door`() {
+        val road = layer("transportation", "primary", feature(2, listOf(listOf(100, 1020, 900, 1020))))
+        val tiles = ClusterTiles.cut(road, 0, 0).map { read(it).third }
+        assertEquals(listOf(400 to 4080, 3600 to 4080), tiles[0].single().points)
+        assertEquals(listOf(400 to -16, 3600 to -16), tiles[4].single().points)
+    }
+
+    @Test fun `woods and buildings are kept, sheds and farmland are not`() {
+        val house = feature(3, listOf(listOf(100, 100, 150, 100, 150, 150, 100, 150)))
+        val shed = feature(3, listOf(listOf(200, 200, 210, 200, 210, 210, 200, 210)))
+        val source = layer("building", "x", house, shed) + layer("landcover", "wood", house) +
+            layer("landcover", "farmland", house)
+        assertEquals(listOf(11, 12), read(ClusterTiles.cut(source, 0, 0)[0]).third.map { it.style })
     }
 
     @Test fun `a road that leaves and returns becomes two lines`() {
         val road = layer(
             "transportation", "minor",
-            feature(2, listOf(listOf(100, 900, 100, 1200, 300, 1200, 300, 900))),
+            feature(2, listOf(listOf(100, 900, 100, 1300, 300, 1300, 300, 900))),
         )
         assertEquals(2, read(ClusterTiles.cut(road, 0, 0)[0]).third.size)
     }
@@ -91,7 +106,7 @@ class ClusterTilesTest {
     @Test fun `unwanted ways and layers are left out`() {
         val line = feature(2, listOf(listOf(0, 0, 900, 900)))
         val source = layer("transportation", "path", line) + layer("transportation", "rail", line) +
-            layer("building", "x", feature(3, listOf(listOf(0, 0, 900, 0, 900, 900))))
+            layer("poi", "x", feature(3, listOf(listOf(0, 0, 900, 0, 900, 900))))
         assertTrue(ClusterTiles.cut(source, 0, 0).all { read(it).third.isEmpty() })
     }
 
