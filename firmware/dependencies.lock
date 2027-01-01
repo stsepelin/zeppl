@@ -24,15 +24,21 @@ dependencies:
       type: service
     version: 0.5.3
   espressif/esp_codec_dev:
-    component_hash: 4779f31a3ba3f9b38aee1afe6ccb9ba8f6108dc3a6e77d39d7d714e9a215371b
+    component_hash: a54edb1b701eac1599aed8213ec3daabf3b0558583274c89fcd11aa138061b86
     dependencies:
+    - name: espressif/usb_host_uac
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: target in [esp32s2, esp32s3, esp32s31, esp32p4, esp32h4]
+      version: ^1.5.0
     - name: idf
       require: private
-      version: '>=4.0'
+      version: '>=5.4.4,!=5.5.0,!=5.5.1,!=5.5.2'
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.6.2
+    version: 2.0.0
   espressif/esp_hosted:
     component_hash: 22b08509494d4465f0e2f91ee16973d76fe90d5a930fa3910b7a43615db001bf
     dependencies:
@@ -304,6 +310,12 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 0.20260529.0
+  espressif/usb_host_uac:
+    dependencies: []
+    source:
+      path: stubs/usb_host_uac
+      type: local
+    version: 1.5.1
   espressif/zlib:
     component_hash: 93685dbbacd6fd620b2b7bcbfac628c4f1289e64f7a68fc7604e43dec517595e
     dependencies:
@@ -355,8 +367,9 @@ direct_dependencies:
 - espressif/esp_lcd_jd9365
 - espressif/esp_lcd_touch_gt911
 - espressif/esp_lvgl_adapter
+- espressif/usb_host_uac
 - idf
 - lvgl/lvgl
-manifest_hash: 82fb7d963bdfcdb72ccf3ca103376edbeb677aea12984d81d046453fd28dee58
+manifest_hash: 50487ab42629cd913871f3c9f5b4aa76d4fdd88a7d4a6f464116c22688ca70de
 target: esp32p4
 version: 3.0.0

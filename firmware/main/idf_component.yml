@@ -20,3 +20,9 @@ dependencies:
     rules:
       - if: target in [esp32p4, esp32h2]
       - if: idf_version <6.1
+  # esp_codec_dev 2 always pulls in the USB audio host, even with its
+  # CONFIG_CODEC_UAC_SUPPORT off as here. That brings espressif/usb 1.7.0, whose
+  # generated linker fragment does not build from a path with a space.
+  espressif/usb_host_uac:
+    version: '*'
+    override_path: ../stubs/usb_host_uac

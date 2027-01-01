@@ -680,7 +680,6 @@ esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
     const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
 
     audio_codec_i2c_cfg_t i2c_cfg = {
-        .port = BSP_I2C_NUM,
         .addr = ES8311_CODEC_DEFAULT_ADDR,
         .bus_handle = i2c_handle,
     };
@@ -695,15 +694,10 @@ esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
     es8311_codec_cfg_t es8311_cfg = {
         .ctrl_if = i2c_ctrl_if,
         .gpio_if = gpio_if,
-        .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC,
-        .pa_pin = BSP_POWER_AMP_IO,
-        .pa_reverted = false,
-        .master_mode = false,
-        .use_mclk = true,
-        .digital_mic = false,
-        .invert_mclk = false,
-        .invert_sclk = false,
-        .hw_gain = gain,
+        .pa_cfg = {
+            .pa_pin = BSP_POWER_AMP_IO,
+            .hw_gain = gain,
+        },
     };
     const audio_codec_if_t *es8311_dev = es8311_codec_new(&es8311_cfg);
     BSP_NULL_CHECK(es8311_dev, NULL);
@@ -727,7 +721,6 @@ esp_codec_dev_handle_t bsp_audio_codec_microphone_init(void)
     assert(i2s_data_if);
 
     audio_codec_i2c_cfg_t i2c_cfg = {
-        .port = BSP_I2C_NUM,
         .addr = BSP_ES7210_CODEC_ADDR,
         .bus_handle = i2c_handle,
     };

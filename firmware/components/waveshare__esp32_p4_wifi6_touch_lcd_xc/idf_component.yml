@@ -1,6 +1,6 @@
 dependencies:
   esp_codec_dev:
-    version: "~1.6"
+    version: "^2.0.0"
     public: true
   esp_lcd_jd9365: '*'
   esp_lcd_touch_gt911: ^1
