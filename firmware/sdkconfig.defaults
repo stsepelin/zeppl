@@ -165,3 +165,7 @@ CONFIG_SPI_FLASH_OVERRIDE_CHIP_DRIVER_LIST=y
 # of margin. See docs/ble-bringup-bisect.md addendum.
 CONFIG_ESP_HOSTED_HOST_SDIO_TX_Q_SIZE=6
 CONFIG_ESP_HOSTED_HOST_SDIO_RX_Q_SIZE=6
+
+# The 32 KB draw-thread stack was the largest single user of internal RAM,
+# which the radio link and SDIO need for DMA.
+CONFIG_ESP_LVGL_ADAPTER_LVGL_THREAD_STACK_IN_PSRAM=y

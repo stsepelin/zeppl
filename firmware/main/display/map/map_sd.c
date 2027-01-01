@@ -20,9 +20,9 @@
 
 static const char *TAG = "map_sd";
 
-#define MAP_SD_PPT      340.0
+#define MAP_SD_PPT          340.0
 #define MAP_SD_FRAME_MS     33  // ~30 fps: the fixed-point rotate + PPA leave headroom, and
-#define LOC_STALE_MS    5000
+#define LOC_STALE_MS        5000
 #define GPS_MODULE_STALE_MS 3000  // module fix older than this -> fall back to the phone
 
 #if !CONFIG_VROD_MAP_SD_CELLS
@@ -38,9 +38,11 @@ static void anim_task(void *arg)
     double   cx, cy;
     map_source_center(s_src, &cx, &cy);  // hold here until a fix arrives
 
+    TickType_t wake = xTaskGetTickCount();
     for (;;) {
         if (lv_screen_active() != s_screen) {
             vTaskDelay(pdMS_TO_TICKS(120));
+            wake = xTaskGetTickCount();
             continue;
         }
 
@@ -92,7 +94,12 @@ static void anim_task(void *arg)
                      (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024),
                      (unsigned)map_tileset_read_fails());
         }
-        vTaskDelay(pdMS_TO_TICKS(MAP_SD_FRAME_MS));
+        if (!xTaskDelayUntil(&wake, pdMS_TO_TICKS(MAP_SD_FRAME_MS))) {
+            // Overran the frame: start the next one at once instead of catching up,
+            // but still let the idle task in.
+            vTaskDelay(1);
+            wake = xTaskGetTickCount();
+        }
     }
 }
 
@@ -133,5 +140,6 @@ void map_sd_load(void)
     ui_manager_set_map_screen(s_screen);
     bsp_display_unlock();
 
-    xTaskCreatePinnedToCore(anim_task, "map_sd", 8192, NULL, 4, NULL, 0);
+    // Core 1: LVGL outranks this task on core 0 and would preempt it every frame.
+    xTaskCreatePinnedToCoreWithCaps(anim_task, "map_sd", 8192, NULL, 4, NULL, 1, MALLOC_CAP_SPIRAM);
 }

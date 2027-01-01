@@ -12,6 +12,7 @@
 #include "vehicle_data.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -155,11 +156,13 @@ static void ensure_ride_and_tasks(void)
     if (!s_ride)
         s_ride = screen_ride_create();
     if (!s_ui_started) {
-        xTaskCreatePinnedToCore(ui_update_task, "ui_upd", 8192, NULL, 4, NULL, 1);
+        xTaskCreatePinnedToCoreWithCaps(ui_update_task, "ui_upd", 8192, NULL, 4, NULL, 1,
+                                        MALLOC_CAP_SPIRAM);
         s_ui_started = true;
     }
     if (!s_event_started) {
-        xTaskCreatePinnedToCore(event_watcher_task, "evt_watch", 4096, NULL, 5, NULL, 0);
+        xTaskCreatePinnedToCoreWithCaps(event_watcher_task, "evt_watch", 4096, NULL, 5, NULL, 0,
+                                        MALLOC_CAP_SPIRAM);
         s_event_started = true;
     }
 }

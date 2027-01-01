@@ -5,6 +5,7 @@
 #include "ui_manager.h"
 #include "vehicle_data.h"
 
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -48,5 +49,6 @@ void telemetry_publisher_start(void)
 {
     // Core 0 alongside the other producers/radio work; low priority - a
     // dropped telemetry tick is cosmetic on the phone, never on the dash.
-    xTaskCreatePinnedToCore(telemetry_task, "telemetry", 3072, NULL, 4, NULL, 0);
+    xTaskCreatePinnedToCoreWithCaps(telemetry_task, "telemetry", 3072, NULL, 4, NULL, 0,
+                                    MALLOC_CAP_SPIRAM);
 }
